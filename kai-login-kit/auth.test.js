@@ -55,6 +55,29 @@ test('production cookie is host-only and secure', () => {
   assert.doesNotMatch(cookie, /Domain=/i);
 });
 
+test('gateway supports a path-scoped OIDC callback without weakening the host-only cookie', () => {
+  const auth = new AuthService({
+    issuer: 'https://id.kai.com/realms/kai',
+    clientId: 'kai-enroll',
+    clientSecret: 'test-only',
+    appOrigin: 'https://id.kai.com',
+    basePath: '/kai-enroll',
+    cookieName: '__Host-kai_enroll_session',
+    store,
+  });
+  assert.equal(auth.callbackUrl, 'https://id.kai.com/kai-enroll/auth/callback');
+  assert.equal(auth.loggedOutUrl, 'https://id.kai.com/kai-enroll/auth/logged-out');
+  assert.match(auth.cookie('opaque'), /^__Host-kai_enroll_session=/);
+  assert.throws(() => new AuthService({
+    issuer: 'https://id.kai.com/realms/kai',
+    clientId: 'kai-enroll',
+    clientSecret: 'test-only',
+    appOrigin: 'https://id.kai.com',
+    basePath: '//evil',
+    store,
+  }), /AUTH_BASE_PATH/);
+});
+
 test('return path cannot escape the application origin', () => {
   const auth = new AuthService({
     issuer: 'https://id.kai.com/realms/kai',

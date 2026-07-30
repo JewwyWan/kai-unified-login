@@ -6,7 +6,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 KIT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
 KAI_ROOT=${KAI_ROOT:-/data/paddi}
 SITES_DIR=${KAI_LOGIN_SITES_DIR:-$KAI_ROOT/kai-login-sites}
-IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.2.1}
+IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.3.0}
 KC_CONTAINER=${KAI_KEYCLOAK_CONTAINER:-kai-identity-platform-keycloak-1}
 
 die() {
@@ -22,6 +22,8 @@ KAI 全站登录快速接入
   kai-site build
   kai-site add <client-id> <https-origin> <upstream-origin> <gateway-port>
   kai-site native <client-id> <https-origin> <callback-path>
+  kai-site attach <bundle-file> <upstream-origin> <gateway-port>
+  kai-site attach-native <bundle-file>
   kai-site grant <client-id> <username> [user|admin]
   kai-site status <client-id>
   kai-site restart <client-id>
@@ -32,6 +34,7 @@ KAI 全站登录快速接入
   kai-site build
   kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
   kai-site native paddi https://paddi.kai.com /api/oauth/oidc
+  kai-site attach /run/kai-enroll/bundle.json http://host.docker.internal:3100 8091
 EOF
 }
 
@@ -410,6 +413,93 @@ EOF
   printf '请只在可信终端读取 Client Secret，不要粘贴到聊天或 Git。\n'
 }
 
+bundle_fields() {
+  local bundle=$1 expected_mode=$2
+  [[ -f "$bundle" ]] || die "找不到一次性接入配置：$bundle"
+  local mode
+  mode=$(stat -c '%a' "$bundle")
+  (( (8#$mode & 077) == 0 )) || die "一次性接入配置权限必须是 0600"
+  python3 - "$bundle" "$expected_mode" <<'PY'
+import json,sys
+path, expected = sys.argv[1:]
+with open(path, encoding="utf-8") as handle:
+    value=json.load(handle)
+required=("mode","issuer","clientId","clientSecret","appOrigin","callbackPath")
+if value.get("version") != 1 or any(not isinstance(value.get(key),str) or not value[key] for key in required):
+    raise SystemExit("一次性接入配置格式无效")
+if value["mode"] != expected:
+    raise SystemExit(f"接入模式不匹配：期望 {expected}")
+if value["issuer"] != "https://id.kai.com/realms/kai":
+    raise SystemExit("OIDC Issuer 不受信任")
+for key in required:
+    print(value[key])
+PY
+}
+
+cmd_attach() {
+  [[ $# -eq 3 ]] || die "用法：kai-site attach <bundle-file> <upstream-origin> <gateway-port>"
+  local bundle=$1 upstream_origin port=$3 fields mode issuer client_id secret app_origin callback_path dir
+  upstream_origin=$(normalize_origin "$2" upstream)
+  [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1024 && port <= 65535 )) || die "gateway-port 必须为 1024-65535"
+  mapfile -t fields < <(bundle_fields "$bundle" gateway)
+  [[ ${#fields[@]} -eq 6 ]] || die "一次性接入配置字段不完整"
+  mode=${fields[0]}
+  issuer=${fields[1]}
+  client_id=${fields[2]}
+  secret=${fields[3]}
+  app_origin=$(normalize_origin "${fields[4]}" app)
+  callback_path=${fields[5]}
+  [[ "$callback_path" == "/auth/callback" ]] || die "网关回调路径不受支持"
+  validate_client_id "$client_id"
+  dir=$(site_dir "$client_id")
+  [[ ! -e "$dir" ]] || die "站点目录已存在：$dir"
+  python3 - "$port" <<'PY'
+import socket,sys
+port=int(sys.argv[1])
+with socket.socket() as sock:
+    if sock.connect_ex(("127.0.0.1", port)) == 0:
+        raise SystemExit(f"端口已被占用：{port}")
+PY
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$KIT_DIR"
+  write_site_files "$client_id" "$app_origin" "$upstream_origin" "$port" "$secret"
+  unset secret
+  compose "$client_id" up -d
+  wait_healthy "$client_id"
+  printf '\n异机接入完成：%s\n' "$client_id"
+  printf '网关：127.0.0.1:%s\n' "$port"
+  printf 'Nginx 模板：%s/nginx.conf\n' "$dir"
+}
+
+cmd_attach_native() {
+  [[ $# -eq 1 ]] || die "用法：kai-site attach-native <bundle-file>"
+  local bundle=$1 fields mode issuer client_id secret app_origin callback_path dir
+  mapfile -t fields < <(bundle_fields "$bundle" native)
+  [[ ${#fields[@]} -eq 6 ]] || die "一次性接入配置字段不完整"
+  mode=${fields[0]}
+  issuer=${fields[1]}
+  client_id=${fields[2]}
+  secret=${fields[3]}
+  app_origin=$(normalize_origin "${fields[4]}" app)
+  callback_path=${fields[5]}
+  validate_client_id "$client_id"
+  [[ "$callback_path" == /* && "$callback_path" != //* && "$callback_path" != *\\* ]] \
+    || die "回调路径无效"
+  dir="$KAI_ROOT/kai-native-oidc/$client_id"
+  [[ ! -e "$dir" ]] || die "Native OIDC 配置目录已存在：$dir"
+  install -d -m 700 "$dir"
+  cat >"$dir/oidc.env" <<EOF
+OIDC_DISCOVERY_URL=https://id.kai.com/realms/kai/.well-known/openid-configuration
+OIDC_ISSUER=$issuer
+OIDC_CLIENT_ID=$client_id
+OIDC_CLIENT_SECRET=$secret
+OIDC_CALLBACK_URL=$app_origin$callback_path
+EOF
+  chmod 600 "$dir/oidc.env"
+  unset secret
+  printf '\n异机 Native OIDC 配置已保存：%s/oidc.env\n' "$dir"
+  printf '请只由目标服务器上的部署程序读取，不要输出到聊天或日志。\n'
+}
+
 cmd_grant() {
   [[ $# -ge 2 && $# -le 3 ]] || die "用法：kai-site grant <client-id> <username> [user|admin]"
   local client_id=$1 username=$2 role=${3:-user}
@@ -455,6 +545,8 @@ main() {
     build) cmd_build "$@" ;;
     add) cmd_add "$@" ;;
     native) cmd_native "$@" ;;
+    attach) cmd_attach "$@" ;;
+    attach-native) cmd_attach_native "$@" ;;
     grant) cmd_grant "$@" ;;
     status) cmd_status "$@" ;;
     restart) cmd_restart "$@" ;;

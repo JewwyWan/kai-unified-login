@@ -26,6 +26,7 @@ if (APP_ORIGIN.protocol !== 'https:' || APP_ORIGIN.pathname !== '/' || APP_ORIGI
 }
 
 const auth = await AuthService.fromEnv().then(service => service.init());
+const authRoute = path => `${auth.basePath}${path}`;
 
 function securityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -82,7 +83,7 @@ function logoutPage(res, profile) {
   res.end(`<!doctype html><meta charset="utf-8"><title>退出 KAI</title>
 <style>body{font:16px system-ui;max-width:560px;margin:15vh auto;padding:24px;color:#18202a}button,a{font:inherit;padding:10px 16px;margin-right:8px}</style>
 <h1>退出 KAI</h1><p>当前账号：${name}</p>
-<form method="post" action="/auth/logout/kai"><button type="submit">退出当前站点和 KAI</button><a href="/">取消</a></form>`);
+<form method="post" action="${authRoute('/auth/logout/kai')}"><button type="submit">退出当前站点和 KAI</button><a href="${authRoute('/') || '/'}">取消</a></form>`);
 }
 
 function proxyHttp(req, res, session) {
@@ -137,7 +138,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (current.pathname === '/auth/login' && req.method === 'GET') {
+  if (current.pathname === authRoute('/auth/login') && req.method === 'GET') {
     try {
       redirect(res, await auth.login(current.searchParams.get('return_to')));
     } catch (error) {
@@ -146,7 +147,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (current.pathname === '/auth/callback' && req.method === 'GET') {
+  if (current.pathname === authRoute('/auth/callback') && req.method === 'GET') {
     try {
       const result = await auth.callback(current);
       redirect(res, result.returnTo, auth.cookie(result.token));
@@ -156,7 +157,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (current.pathname === '/auth/logout' && req.method === 'POST') {
+  if (current.pathname === authRoute('/auth/logout') && req.method === 'POST') {
     try {
       auth.assertTrustedOrigin(req);
       await auth.localLogout(req);
@@ -168,16 +169,19 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (current.pathname === '/auth/logout/kai' && req.method === 'GET') {
+  if (current.pathname === authRoute('/auth/logout/kai') && req.method === 'GET') {
     try {
       logoutPage(res, (await auth.authenticate(req)).profile);
     } catch {
-      redirect(res, '/auth/login?return_to=%2Fauth%2Flogout%2Fkai');
+      redirect(
+        res,
+        `${authRoute('/auth/login')}?return_to=${encodeURIComponent(authRoute('/auth/logout/kai'))}`,
+      );
     }
     return;
   }
 
-  if (current.pathname === '/auth/logout/kai' && req.method === 'POST') {
+  if (current.pathname === authRoute('/auth/logout/kai') && req.method === 'POST') {
     try {
       auth.assertTrustedOrigin(req);
       const location = await auth.globalLogout(req);
@@ -188,12 +192,12 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (current.pathname === '/auth/logged-out' && req.method === 'GET') {
-    redirect(res, '/', auth.clearCookie());
+  if (current.pathname === authRoute('/auth/logged-out') && req.method === 'GET') {
+    redirect(res, authRoute('/') || '/', auth.clearCookie());
     return;
   }
 
-  if (current.pathname === '/auth/backchannel-logout' && req.method === 'POST') {
+  if (current.pathname === authRoute('/auth/backchannel-logout') && req.method === 'POST') {
     try {
       const form = await readForm(req);
       await auth.revokeByLogoutToken(form.get('logout_token'));
@@ -205,7 +209,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (current.pathname === '/api/me' && req.method === 'GET') {
+  if (current.pathname === authRoute('/api/me') && req.method === 'GET') {
     try {
       const session = await auth.authenticate(req);
       sendJson(res, 200, { authenticated: true, user: session.profile, roles: session.roles });
@@ -223,7 +227,9 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (isPublicPath(current.pathname)) {
+  const builtInPath = current.pathname === authRoute('/api/me')
+    || current.pathname.startsWith(`${authRoute('/auth')}/`);
+  if (builtInPath || (!auth.basePath && isPublicPath(current.pathname))) {
     sendJson(res, 404, { error: { code: 'NOT_FOUND', message: 'not found' } });
     return;
   }
@@ -233,7 +239,10 @@ const server = createServer(async (req, res) => {
     proxyHttp(req, res, session);
   } catch (error) {
     if (error instanceof AuthError && wantsHtml(req)) {
-      redirect(res, `/auth/login?return_to=${encodeURIComponent(`${current.pathname}${current.search}`)}`);
+      redirect(
+        res,
+        `${authRoute('/auth/login')}?return_to=${encodeURIComponent(`${current.pathname}${current.search}`)}`,
+      );
     } else {
       sendError(res, error);
     }

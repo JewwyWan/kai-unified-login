@@ -8,6 +8,34 @@ function positiveInteger(value, fallback) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function normalizedBasePath(value) {
+  const path = String(value || '').trim();
+  if (!path) return '';
+  if (
+    !path.startsWith('/')
+    || path.startsWith('//')
+    || path.endsWith('/')
+    || path.includes('\\')
+    || path.includes('?')
+    || path.includes('#')
+  ) {
+    throw new Error('AUTH_BASE_PATH 必须是空值或不以 / 结尾的绝对路径');
+  }
+  return path;
+}
+
+function normalizedCookieName(value, secure) {
+  const fallback = secure ? '__Host-kai_session' : 'kai_session';
+  const name = String(value || fallback).trim();
+  if (!/^(?:__Host-|__Secure-)?[A-Za-z0-9_-]{1,80}$/.test(name)) {
+    throw new Error('AUTH_COOKIE_NAME 格式无效');
+  }
+  if (!secure && name.startsWith('__Host-')) {
+    throw new Error('非 Secure Cookie 不能使用 __Host- 前缀');
+  }
+  return name;
+}
+
 function base64url(bytes) {
   return Buffer.from(bytes).toString('base64url');
 }
@@ -64,6 +92,8 @@ export class AuthService {
     clientId,
     clientSecret,
     appOrigin,
+    basePath = '',
+    cookieName,
     store,
     accessPolicy = 'authenticated',
     requiredRoles = ['user', 'admin'],
@@ -92,13 +122,14 @@ export class AuthService {
     this.clientId = clientId;
     this.clientSecret = clientSecret;
     this.appOrigin = origin.origin;
-    this.callbackUrl = `${origin.origin}/auth/callback`;
-    this.loggedOutUrl = `${origin.origin}/auth/logged-out`;
+    this.basePath = normalizedBasePath(basePath);
+    this.callbackUrl = `${origin.origin}${this.basePath}/auth/callback`;
+    this.loggedOutUrl = `${origin.origin}${this.basePath}/auth/logged-out`;
     this.accessPolicy = accessPolicy;
     this.requiredRoles = new Set(requiredRoles);
     this.store = store;
     this.cookieSecure = cookieSecure;
-    this.cookieName = cookieSecure ? '__Host-kai_session' : 'kai_session';
+    this.cookieName = normalizedCookieName(cookieName, cookieSecure);
     this.idleTtlMs = idleTtlMs;
     this.absoluteTtlMs = absoluteTtlMs;
     this.transactionTtlMs = transactionTtlMs;
@@ -121,6 +152,8 @@ export class AuthService {
       clientId: env.OIDC_CLIENT_ID,
       clientSecret: env.OIDC_CLIENT_SECRET,
       appOrigin: env.APP_ORIGIN,
+      basePath: env.AUTH_BASE_PATH,
+      cookieName: env.AUTH_COOKIE_NAME,
       store,
       accessPolicy: env.ACCESS_POLICY || 'authenticated',
       requiredRoles: String(env.REQUIRED_ROLES || 'user,admin')

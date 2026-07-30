@@ -4,7 +4,7 @@
 
 ## 最简接入
 
-服务器已安装到：
+### 网站与 KAI 中央控制面在同一服务器
 
 ```text
 /data/paddi/kai-login-kit
@@ -42,12 +42,35 @@ client-id
 
 完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/Passkey 登录。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
 
+### 网站在其他服务器
+
+其他服务器不要复制 `/data/paddi` 路径，也不需要获得中央 Keycloak 的 SSH 权限。先在目标服务器安装本包，然后发起一次性接入请求：
+
+```bash
+sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll request gateway supplier https://supplier.kai.com
+```
+
+命令只输出不含 Secret 的 `APPROVAL_URL`。有站点接入权限的管理员使用 KAI Passkey 打开并审批后，在目标服务器继续：
+
+```bash
+sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3100 8091
+```
+
+本机生成的领取凭据只保存在 `0600` 文件中；Client Secret 通过 HTTPS 一次性领取并直接写入目标服务器，不能显示到聊天、网页或终端日志。
+
 ## 自带账号系统的开源项目
 
 如果项目本身支持 OIDC（例如 New API），优先使用其原生 OIDC，不要把整个 API 域名套在浏览器网关后面。创建 Client：
 
 ```bash
 ./bin/kai-site native paddi https://paddi.kai.com /api/oauth/oidc
+```
+
+New API 位于其他服务器时使用：
+
+```bash
+sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll request native model-hub https://model-hub.kai.com /api/oauth/oidc
+sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete native REQUEST_ID
 ```
 
 配置会保存到：

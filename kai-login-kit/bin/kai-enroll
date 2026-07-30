@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+BROKER_URL=${KAI_ENROLL_BROKER_URL:-https://id.kai.com/kai-enroll}
+STATE_DIR=${KAI_ENROLL_STATE_DIR:-/var/lib/kai-login/enrollment-state}
+
+die() {
+  printf '错误：%s\n' "$*" >&2
+  exit 1
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "缺少命令：$1"
+}
+
+usage() {
+  cat <<'EOF'
+KAI 异机一次性接入
+
+用法：
+  kai-enroll request gateway <client-id> <https-origin>
+  kai-enroll complete gateway <request-id> <upstream-origin> <gateway-port>
+  kai-enroll request native <client-id> <https-origin> <callback-path>
+  kai-enroll complete native <request-id>
+
+request 只输出不含秘密的审批链接；领取凭据保存在目标服务器的 0600 文件中。
+审批完成后运行 complete，Client Secret 会直接写入目标服务器，不会显示到终端。
+EOF
+}
+
+state_file() {
+  local request_id=$1
+  [[ "$request_id" =~ ^[a-f0-9-]{36}$ ]] || die "request-id 格式无效"
+  printf '%s/%s.json\n' "$STATE_DIR" "$request_id"
+}
+
+cmd_request() {
+  [[ $# -ge 3 ]] || die "request 参数不足"
+  local mode=$1 client_id=$2 app_origin=$3 callback_path
+  case "$mode" in
+    gateway)
+      [[ $# -eq 3 ]] || die "用法：kai-enroll request gateway <client-id> <https-origin>"
+      callback_path=/auth/callback
+      ;;
+    native)
+      [[ $# -eq 4 ]] || die "用法：kai-enroll request native <client-id> <https-origin> <callback-path>"
+      callback_path=$4
+      ;;
+    *) die "mode 只能是 gateway 或 native" ;;
+  esac
+
+  local claim_token claim_hash payload response request_id approval_url file
+  claim_token=$(openssl rand -hex 32)
+  claim_hash=$(printf '%s' "$claim_token" | sha256sum | cut -d' ' -f1)
+  payload=$(python3 - "$mode" "$client_id" "$app_origin" "$callback_path" "$claim_hash" <<'PY'
+import json,sys
+mode,client_id,origin,callback,claim_hash=sys.argv[1:]
+print(json.dumps({
+  "mode": mode,
+  "clientId": client_id,
+  "appOrigin": origin,
+  "callbackPath": callback,
+  "claimHash": claim_hash
+  }, separators=(",", ":")))
+PY
+)
+  response=$(mktemp)
+  trap '[[ -z "${response:-}" ]] || rm -f -- "$response"' RETURN
+  curl --fail-with-body --silent --show-error \
+    --connect-timeout 10 --max-time 30 \
+    -H 'Content-Type: application/json' \
+    -X POST --data "$payload" \
+    "$BROKER_URL/bootstrap/requests" >"$response"
+  mapfile -t fields < <(python3 - "$response" <<'PY'
+import json,sys
+with open(sys.argv[1],encoding="utf-8") as handle:
+    value=json.load(handle)
+print(value.get("requestId",""))
+print(value.get("approvalUrl",""))
+PY
+)
+  request_id=${fields[0]:-}
+  approval_url=${fields[1]:-}
+  [[ "$request_id" =~ ^[a-f0-9-]{36}$ && "$approval_url" == https://* ]] \
+    || die "中央接入服务返回无效响应"
+
+  install -d -m 700 "$STATE_DIR"
+  file=$(state_file "$request_id")
+  python3 - "$file" "$request_id" "$mode" "$claim_token" <<'PY'
+import json,os,sys
+path,request_id,mode,claim_token=sys.argv[1:]
+with open(path,"x",encoding="utf-8") as handle:
+    json.dump({
+      "version": 1,
+      "requestId": request_id,
+      "mode": mode,
+      "claimToken": claim_token
+    },handle,separators=(",",":"))
+os.chmod(path,0o600)
+PY
+  unset claim_token
+
+  printf 'REQUEST_ID=%s\n' "$request_id"
+  printf 'APPROVAL_URL=%s\n' "$approval_url"
+  printf '审批后继续运行：kai-enroll complete %s %s%s\n' \
+    "$mode" "$request_id" \
+    "$([[ "$mode" == gateway ]] && printf ' <upstream-origin> <gateway-port>' || true)"
+  rm -f -- "$response"
+  trap - RETURN
+}
+
+cmd_complete() {
+  [[ $# -ge 2 ]] || die "complete 参数不足"
+  local mode=$1 request_id=$2 file claim_token saved_mode response status bundle
+  case "$mode" in
+    gateway) [[ $# -eq 4 ]] || die "用法：kai-enroll complete gateway <request-id> <upstream-origin> <gateway-port>" ;;
+    native) [[ $# -eq 2 ]] || die "用法：kai-enroll complete native <request-id>" ;;
+    *) die "mode 只能是 gateway 或 native" ;;
+  esac
+  file=$(state_file "$request_id")
+  [[ -f "$file" ]] || die "本机没有该接入请求状态：$request_id"
+  mapfile -t fields < <(python3 - "$file" <<'PY'
+import json,sys
+with open(sys.argv[1],encoding="utf-8") as handle:
+    value=json.load(handle)
+print(value.get("mode",""))
+print(value.get("claimToken",""))
+PY
+)
+  saved_mode=${fields[0]:-}
+  claim_token=${fields[1]:-}
+  [[ "$saved_mode" == "$mode" && ${#claim_token} -ge 64 ]] || die "本机接入请求状态无效"
+
+  response=$(mktemp)
+  bundle=$(mktemp)
+  chmod 600 "$response" "$bundle"
+  trap 'rm -f -- "$response" "$bundle"' RETURN
+  status=$(curl --silent --show-error \
+    --connect-timeout 10 --max-time 30 \
+    -o "$response" -w '%{http_code}' \
+    -H "Authorization: Bearer $claim_token" \
+    -X POST "$BROKER_URL/bootstrap/requests/$request_id/consume")
+  unset claim_token
+  if [[ "$status" == 202 ]]; then
+    die "该请求尚未审批，请先打开 APPROVAL_URL"
+  fi
+  [[ "$status" == 200 ]] || die "领取一次性配置失败（HTTP $status）"
+  install -m 600 "$response" "$bundle"
+
+  export KAI_ROOT=${KAI_ROOT:-/var/lib/kai-login}
+  case "$mode" in
+    gateway) "$SCRIPT_DIR/kai-site" attach "$bundle" "$3" "$4" ;;
+    native) "$SCRIPT_DIR/kai-site" attach-native "$bundle" ;;
+  esac
+  rm -f -- "$file" "$bundle" "$response"
+  trap - RETURN
+  printf '一次性接入配置已领取并从临时目录删除。\n'
+}
+
+main() {
+  need curl
+  need python3
+  need openssl
+  need sha256sum
+  local command=${1:-help}
+  shift || true
+  case "$command" in
+    request) cmd_request "$@" ;;
+    complete) cmd_complete "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; die "未知命令：$command" ;;
+  esac
+}
+
+main "$@"
