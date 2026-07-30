@@ -43,6 +43,22 @@ client-id
 
 完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI Passkey 登录。
 
+## 自带账号系统的开源项目
+
+如果项目本身支持 OIDC（例如 New API），优先使用其原生 OIDC，不要把整个 API 域名套在浏览器网关后面。创建 Client：
+
+```bash
+./bin/kai-site native paddi https://paddi.kai.com /api/oauth/oidc
+```
+
+配置会保存到：
+
+```text
+/data/paddi/kai-native-oidc/paddi/oidc.env
+```
+
+然后在开源项目后台填写 Discovery URL、Client ID 和 Client Secret。项目原有用户、额度、API Token 和业务角色继续由项目自己管理；KAI 只负责认证。New API 的 `/v1/*` 等机器 API 仍使用自己的 Bearer Token，不能被浏览器登录重定向。
+
 ## 业务应用读取身份
 
 登录网关会删除客户端伪造的同名头，然后向内网业务注入：

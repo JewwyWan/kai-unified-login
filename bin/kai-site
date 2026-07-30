@@ -6,7 +6,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 KIT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
 KAI_ROOT=${KAI_ROOT:-/data/paddi}
 SITES_DIR=${KAI_LOGIN_SITES_DIR:-$KAI_ROOT/kai-login-sites}
-IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.0.0}
+IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.1.0}
 KC_CONTAINER=${KAI_KEYCLOAK_CONTAINER:-kai-identity-platform-keycloak-1}
 
 die() {
@@ -21,6 +21,7 @@ KAI 全站登录快速接入
 用法：
   kai-site build
   kai-site add <client-id> <https-origin> <upstream-origin> <gateway-port>
+  kai-site native <client-id> <https-origin> <callback-path>
   kai-site grant <client-id> <username> [user|admin]
   kai-site status <client-id>
   kai-site restart <client-id>
@@ -31,6 +32,7 @@ KAI 全站登录快速接入
   kai-site build
   kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
   kai-site grant supplier kai-founder admin
+  kai-site native paddi https://paddi.kai.com /api/oauth/oidc
 EOF
 }
 
@@ -138,6 +140,50 @@ json.dump({
         "post.logout.redirect.uris": f"{origin}/auth/logged-out",
         "backchannel.logout.url": f"{origin}/auth/backchannel-logout",
         "backchannel.logout.session.required": "true",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+    },
+    "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email"],
+    "optionalClientScopes": []
+}, sys.stdout, separators=(",", ":"))
+PY
+  docker cp "$temp_json" "$KC_CONTAINER:$remote_json" >/dev/null
+  uuid=$(kc create clients -r kai -f "$remote_json" -i)
+  kc create "clients/$uuid/roles" -r kai -s name=user -s 'description=Site user' >/dev/null
+  kc create "clients/$uuid/roles" -r kai -s name=admin -s 'description=Site administrator' >/dev/null
+  docker exec "$KC_CONTAINER" rm -f -- "$remote_json" >/dev/null
+  rm -f -- "$temp_json"
+  printf '%s\n' "$uuid"
+}
+
+create_native_client() {
+  local client_id=$1
+  local app_origin=$2
+  local callback_path=$3
+  local temp_json remote_json uuid
+  temp_json=$(mktemp)
+  remote_json="/tmp/kai-native-client-${client_id}-$$.json"
+  python3 - "$client_id" "$app_origin" "$callback_path" >"$temp_json" <<'PY'
+import json,sys
+client_id, origin, callback_path = sys.argv[1:]
+json.dump({
+    "clientId": client_id,
+    "name": f"KAI native OIDC: {client_id}",
+    "enabled": True,
+    "clientAuthenticatorType": "client-secret",
+    "standardFlowEnabled": True,
+    "implicitFlowEnabled": False,
+    "directAccessGrantsEnabled": False,
+    "serviceAccountsEnabled": False,
+    "publicClient": False,
+    "frontchannelLogout": False,
+    "rootUrl": origin,
+    "baseUrl": origin,
+    "redirectUris": [f"{origin}{callback_path}"],
+    "webOrigins": [origin],
+    "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": f"{origin}/",
         "oauth2.device.authorization.grant.enabled": "false",
         "oidc.ciba.grant.enabled": "false"
     },
@@ -333,6 +379,37 @@ PY
   printf '下一步授权：kai-site grant %s <KAI用户名> user\n' "$client_id"
 }
 
+cmd_native() {
+  [[ $# -eq 3 ]] || die "用法：kai-site native <client-id> <https-origin> <callback-path>"
+  local client_id=$1 app_origin callback_path=$3 dir uuid secret
+  validate_client_id "$client_id"
+  app_origin=$(normalize_origin "$2" app)
+  [[ "$callback_path" == /* ]] || die "callback-path 必须以 / 开头"
+  [[ "$callback_path" != //* && "$callback_path" != *\\* && "$callback_path" != *'?'* && "$callback_path" != *'#'* ]] \
+    || die "callback-path 不能包含双斜线、反斜线、查询或 fragment"
+  docker inspect "$KC_CONTAINER" >/dev/null 2>&1 || die "找不到 Keycloak 容器：$KC_CONTAINER"
+  [[ -z "$(client_uuid "$client_id")" ]] || die "Keycloak Client 已存在：$client_id"
+  dir="$KAI_ROOT/kai-native-oidc/$client_id"
+  [[ ! -e "$dir" ]] || die "Native OIDC 配置目录已存在：$dir"
+
+  uuid=$(create_native_client "$client_id" "$app_origin" "$callback_path")
+  secret=$(client_secret "$uuid")
+  install -d -m 700 "$dir"
+  cat >"$dir/oidc.env" <<EOF
+OIDC_DISCOVERY_URL=https://id.kai.com/realms/kai/.well-known/openid-configuration
+OIDC_ISSUER=https://id.kai.com/realms/kai
+OIDC_CLIENT_ID=$client_id
+OIDC_CLIENT_SECRET=$secret
+OIDC_CALLBACK_URL=$app_origin$callback_path
+EOF
+  chmod 600 "$dir/oidc.env"
+  unset secret
+
+  printf '\nNative OIDC Client 已创建：%s\n' "$client_id"
+  printf '安全配置文件：%s/oidc.env\n' "$dir"
+  printf '请只在可信终端读取 Client Secret，不要粘贴到聊天或 Git。\n'
+}
+
 cmd_grant() {
   [[ $# -ge 2 && $# -le 3 ]] || die "用法：kai-site grant <client-id> <username> [user|admin]"
   local client_id=$1 username=$2 role=${3:-user}
@@ -377,6 +454,7 @@ main() {
   case "$command" in
     build) cmd_build "$@" ;;
     add) cmd_add "$@" ;;
+    native) cmd_native "$@" ;;
     grant) cmd_grant "$@" ;;
     status) cmd_status "$@" ;;
     restart) cmd_restart "$@" ;;

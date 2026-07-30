@@ -1,6 +1,6 @@
 {
   "name": "@kai/login-gateway",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Reusable OIDC login gateway for KAI sites",
   "type": "module",
   "private": true,
