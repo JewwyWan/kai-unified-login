@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AuthService, clientRoles, principalKey } from './auth.js';
+import { AuthService, clientRoles, principalKey, siteRoles } from './auth.js';
 
 const store = {
   putTransaction: async () => {},
@@ -17,6 +17,15 @@ test('client roles are isolated by client id', () => {
   assert.deepEqual(clientRoles(claims, 'supplier'), ['user', 'admin']);
   assert.deepEqual(clientRoles(claims, 'wallet'), ['viewer']);
   assert.deepEqual(clientRoles(claims, 'missing'), []);
+});
+
+test('every authenticated account receives the ordinary site role', () => {
+  assert.deepEqual(siteRoles({}, 'supplier'), ['user']);
+  assert.deepEqual(siteRoles({
+    resource_access: {
+      supplier: { roles: ['admin', 'untrusted-extra-role'] },
+    },
+  }, 'supplier'), ['user', 'admin']);
 });
 
 test('principal identity binds issuer and subject', () => {
@@ -71,4 +80,23 @@ test('trusted origin check is exact and mandatory', () => {
   assert.doesNotThrow(() => auth.assertTrustedOrigin({ headers: { origin: 'https://supplier.kai.com' } }));
   assert.throws(() => auth.assertTrustedOrigin({ headers: { origin: 'https://evil.example' } }));
   assert.throws(() => auth.assertTrustedOrigin({ headers: {} }));
+});
+
+test('gateway defaults to all authenticated KAI accounts', () => {
+  const auth = new AuthService({
+    issuer: 'https://id.kai.com/realms/kai',
+    clientId: 'supplier',
+    clientSecret: 'test-only',
+    appOrigin: 'https://supplier.kai.com',
+    store,
+  });
+  assert.equal(auth.accessPolicy, 'authenticated');
+  assert.throws(() => new AuthService({
+    issuer: 'https://id.kai.com/realms/kai',
+    clientId: 'supplier',
+    clientSecret: 'test-only',
+    appOrigin: 'https://supplier.kai.com',
+    store,
+    accessPolicy: 'anything',
+  }), /ACCESS_POLICY/);
 });

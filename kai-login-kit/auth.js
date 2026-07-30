@@ -39,6 +39,12 @@ export function clientRoles(claims, clientId) {
     : [];
 }
 
+export function siteRoles(claims, clientId) {
+  const assigned = clientRoles(claims, clientId)
+    .filter(role => role === 'user' || role === 'admin');
+  return [...new Set(['user', ...assigned])];
+}
+
 export function principalKey(owner) {
   return createHash('sha256').update(JSON.stringify([owner.iss, owner.sub])).digest('base64url');
 }
@@ -59,6 +65,7 @@ export class AuthService {
     clientSecret,
     appOrigin,
     store,
+    accessPolicy = 'authenticated',
     requiredRoles = ['user', 'admin'],
     cookieSecure = true,
     idleTtlMs = 1_800_000,
@@ -75,7 +82,10 @@ export class AuthService {
     if (cookieSecure && origin.protocol !== 'https:') {
       throw new Error('生产会话要求 HTTPS APP_ORIGIN');
     }
-    if (!Array.isArray(requiredRoles) || !requiredRoles.length) {
+    if (!['authenticated', 'roles'].includes(accessPolicy)) {
+      throw new Error('ACCESS_POLICY 只能是 authenticated 或 roles');
+    }
+    if (accessPolicy === 'roles' && (!Array.isArray(requiredRoles) || !requiredRoles.length)) {
       throw new Error('REQUIRED_ROLES 至少需要一个角色');
     }
     this.issuer = issuer.replace(/\/$/, '');
@@ -84,6 +94,7 @@ export class AuthService {
     this.appOrigin = origin.origin;
     this.callbackUrl = `${origin.origin}/auth/callback`;
     this.loggedOutUrl = `${origin.origin}/auth/logged-out`;
+    this.accessPolicy = accessPolicy;
     this.requiredRoles = new Set(requiredRoles);
     this.store = store;
     this.cookieSecure = cookieSecure;
@@ -111,6 +122,7 @@ export class AuthService {
       clientSecret: env.OIDC_CLIENT_SECRET,
       appOrigin: env.APP_ORIGIN,
       store,
+      accessPolicy: env.ACCESS_POLICY || 'authenticated',
       requiredRoles: String(env.REQUIRED_ROLES || 'user,admin')
         .split(',')
         .map(value => value.trim())
@@ -197,10 +209,14 @@ export class AuthService {
     if (!claims?.sub || claims.iss !== this.issuer) {
       throw new AuthError(401, 'OIDC_IDENTITY_INVALID', 'KAI 身份声明无效');
     }
-    const roles = clientRoles(claims, this.clientId);
-    if (!roles.some(role => this.requiredRoles.has(role))) {
+    const assignedRoles = clientRoles(claims, this.clientId);
+    if (
+      this.accessPolicy === 'roles'
+      && !assignedRoles.some(role => this.requiredRoles.has(role))
+    ) {
       throw new AuthError(403, 'KAI_ROLE_FORBIDDEN', '该 KAI 账号尚未获得此站点权限');
     }
+    const roles = siteRoles(claims, this.clientId);
     const token = base64url(randomBytes(32));
     const now = Date.now();
     await this.store.createSession({

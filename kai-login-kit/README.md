@@ -17,11 +17,10 @@ cd /data/paddi/kai-login-kit
 ./bin/kai-site build
 ```
 
-每接入一个站点执行两条命令：
+每接入一个站点执行一条命令：
 
 ```bash
 ./bin/kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
-./bin/kai-site grant supplier kai-founder admin
 ```
 
 参数依次是：
@@ -41,7 +40,7 @@ client-id
 /data/paddi/kai-login-sites/supplier/nginx.conf
 ```
 
-完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI Passkey 登录。
+完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/Passkey 登录。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
 
 ## 自带账号系统的开源项目
 
@@ -83,9 +82,6 @@ X-KAI-Issuer + X-KAI-Subject
 ## 常用命令
 
 ```bash
-# 给普通用户授权
-./bin/kai-site grant supplier alice user
-
 # 给管理员授权
 ./bin/kai-site grant supplier bob admin
 
@@ -122,7 +118,8 @@ POST /auth/backchannel-logout
 - confidential client、`client_secret_basic`
 - 精确 callback、post logout 和 backchannel logout
 - 禁用 implicit、direct grant、service account、device grant、CIBA
-- 只接受该站点的 `user` 或 `admin` Client Role
+- 默认接受所有已认证 KAI 用户并映射为普通 `user`
+- `admin` 仍使用站点独立 Client Role，由平台管理员显式授予
 - `iss + sub` 永久身份键
 - Secure、HttpOnly、SameSite=Lax、host-only `__Host-` Cookie
 - OIDC 事务和应用会话持久化到站点独立 PostgreSQL
@@ -135,8 +132,8 @@ POST /auth/backchannel-logout
 每个站点必须逐项确认：
 
 1. 公网访问自动 302 到 `id.kai.com`。
-2. 有站点角色的用户可以登录。
-3. 无站点角色的用户得到 403。
+2. 新用户可以注册 KAI 账号、创建 Passkey 并登录。
+3. 未显式授权角色的用户只能得到普通 `user`，不能获得 `admin`。
 4. `/api/me` 只返回安全资料和角色。
 5. 原业务收到正确的 `X-KAI-Issuer`、`X-KAI-Subject` 和角色。
 6. 直接访问原业务公网地址不可绕过网关。

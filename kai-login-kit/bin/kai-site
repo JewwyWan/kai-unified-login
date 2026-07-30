@@ -6,7 +6,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 KIT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
 KAI_ROOT=${KAI_ROOT:-/data/paddi}
 SITES_DIR=${KAI_LOGIN_SITES_DIR:-$KAI_ROOT/kai-login-sites}
-IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.1.0}
+IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.2.0}
 KC_CONTAINER=${KAI_KEYCLOAK_CONTAINER:-kai-identity-platform-keycloak-1}
 
 die() {
@@ -31,7 +31,6 @@ KAI 全站登录快速接入
 例子：
   kai-site build
   kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
-  kai-site grant supplier kai-founder admin
   kai-site native paddi https://paddi.kai.com /api/oauth/oidc
 EOF
 }
@@ -225,6 +224,7 @@ OIDC_ISSUER=https://id.kai.com/realms/kai
 OIDC_CLIENT_ID=$client_id
 APP_ORIGIN=$app_origin
 UPSTREAM_ORIGIN=$upstream_origin
+ACCESS_POLICY=authenticated
 REQUIRED_ROLES=user,admin
 AUTH_COOKIE_SECURE=true
 AUTH_IDLE_TTL_MS=1800000
@@ -376,7 +376,7 @@ PY
   printf '\n接入完成：%s\n' "$client_id"
   printf '网关：127.0.0.1:%s\n' "$port"
   printf 'Nginx 模板：%s/nginx.conf\n' "$dir"
-  printf '下一步授权：kai-site grant %s <KAI用户名> user\n' "$client_id"
+  printf '访问策略：所有已登录 KAI 用户默认为普通 user；admin 必须由平台管理员单独授予。\n'
 }
 
 cmd_native() {
