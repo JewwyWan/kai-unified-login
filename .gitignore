@@ -1,0 +1,16 @@
+node_modules/
+coverage/
+runtime/
+downloads/
+*.log
+*.env
+*.pem
+*.key
+*.p12
+*.db
+*.db-journal
+*.tgz
+*.tar.gz
+.DS_Store
+.idea/
+.vscode/

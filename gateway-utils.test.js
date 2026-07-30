@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { identityHeaders, isPublicPath, proxyHeaders, publicPaths } from './gateway-utils.js';
+
+const session = {
+  owner: { iss: 'https://id.kai.com/realms/kai', sub: 'subject-1' },
+  profile: {
+    preferred_username: 'alice',
+    name: 'Alice',
+    email: 'alice@example.com',
+  },
+  roles: ['user', 'admin'],
+};
+
+test('identity headers contain verified issuer and subject', () => {
+  assert.deepEqual(identityHeaders(session), {
+    'x-kai-issuer': 'https://id.kai.com/realms/kai',
+    'x-kai-subject': 'subject-1',
+    'x-kai-username': 'alice',
+    'x-kai-name': 'Alice',
+    'x-kai-email': 'alice@example.com',
+    'x-kai-roles': 'user,admin',
+  });
+});
+
+test('spoofed public identity headers are removed', () => {
+  const req = {
+    headers: {
+      host: 'supplier.kai.com',
+      'x-kai-subject': 'attacker',
+      'x-kai-roles': 'admin',
+      cookie: '__Host-kai_session=opaque; upstream_theme=dark',
+      accept: 'text/html',
+    },
+    socket: { remoteAddress: '127.0.0.1' },
+  };
+  const headers = proxyHeaders(req, new URL('http://upstream:3000'), session);
+  assert.equal(headers['x-kai-subject'], 'subject-1');
+  assert.equal(headers['x-kai-roles'], 'user,admin');
+  assert.equal(headers.host, 'upstream:3000');
+  assert.equal(headers.cookie, 'upstream_theme=dark');
+});
+
+test('public path parsing rejects unsafe values', () => {
+  assert.deepEqual(publicPaths('/assets,/public,//evil,relative,/bad\\path'), ['/assets', '/public']);
+  assert.equal(isPublicPath('/healthz'), true);
+  assert.equal(isPublicPath('/auth/login'), true);
+  assert.equal(isPublicPath('/assets/app.js', ['/assets']), true);
+  assert.equal(isPublicPath('/private', ['/assets']), false);
+});

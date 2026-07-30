@@ -1,0 +1,142 @@
+# KAI Login Kit
+
+把任意 `*.kai.com` 站点快速接入 `https://id.kai.com`。每个站点使用独立 OIDC Client、独立 Secret、独立 PostgreSQL 会话和 host-only Cookie；不共享 `.kai.com` Cookie，业务应用不接触 KAI 密码或 Token。
+
+## 最简接入
+
+服务器已安装到：
+
+```text
+/data/paddi/kai-login-kit
+```
+
+第一次只构建一次公共镜像：
+
+```bash
+cd /data/paddi/kai-login-kit
+./bin/kai-site build
+```
+
+每接入一个站点执行两条命令：
+
+```bash
+./bin/kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
+./bin/kai-site grant supplier kai-founder admin
+```
+
+参数依次是：
+
+```text
+client-id
+站点公网 HTTPS origin
+原业务服务的内网 origin
+网关在宿主机监听的空闲端口
+```
+
+如果原服务监听宿主机 `127.0.0.1:3100`，容器侧填写 `http://host.docker.internal:3100`。脚本也会自动把输入的 `localhost`/`127.0.0.1` 转成该地址。
+
+然后把该域名的**全部公网流量**转到生成的网关端口。生成的模板位于：
+
+```text
+/data/paddi/kai-login-sites/supplier/nginx.conf
+```
+
+完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI Passkey 登录。
+
+## 业务应用读取身份
+
+登录网关会删除客户端伪造的同名头，然后向内网业务注入：
+
+```http
+X-KAI-Issuer: https://id.kai.com/realms/kai
+X-KAI-Subject: <稳定 subject>
+X-KAI-Username: <用户名>
+X-KAI-Name: <显示名>
+X-KAI-Email: <可变资料>
+X-KAI-Roles: user,admin
+```
+
+业务永久用户键必须使用：
+
+```text
+X-KAI-Issuer + X-KAI-Subject
+```
+
+邮箱和用户名不得作为永久主键。原业务服务必须只监听 loopback、Docker 内网或安全组内网，不能保留绕过登录网关的公网入口。
+
+## 常用命令
+
+```bash
+# 给普通用户授权
+./bin/kai-site grant supplier alice user
+
+# 给管理员授权
+./bin/kai-site grant supplier bob admin
+
+# 查看站点网关
+./bin/kai-site status supplier
+
+# 健康重启；数据库会话不会丢失
+./bin/kai-site restart supplier
+
+# 查看脱敏网关日志
+./bin/kai-site logs supplier
+
+# 列出已经生成的站点
+./bin/kai-site list
+```
+
+站点自身可调用：
+
+```text
+GET  /auth/login
+GET  /auth/callback
+GET  /api/me
+POST /auth/logout
+GET  /auth/logout/kai
+POST /auth/logout/kai
+POST /auth/backchannel-logout
+```
+
+`GET /auth/logout/kai` 提供通用退出确认页面，因此旧站点不修改前端也能提供退出入口。
+
+## 默认安全策略
+
+- Authorization Code + PKCE S256
+- confidential client、`client_secret_basic`
+- 精确 callback、post logout 和 backchannel logout
+- 禁用 implicit、direct grant、service account、device grant、CIBA
+- 只接受该站点的 `user` 或 `admin` Client Role
+- `iss + sub` 永久身份键
+- Secure、HttpOnly、SameSite=Lax、host-only `__Host-` Cookie
+- OIDC 事务和应用会话持久化到站点独立 PostgreSQL
+- 敏感事务和 ID Token 使用 `pgcrypto` 加密
+- Backchannel logout 验签及持久 replay 防护
+- 应用会话 idle 30 分钟、absolute 8 小时
+
+## 上线验收
+
+每个站点必须逐项确认：
+
+1. 公网访问自动 302 到 `id.kai.com`。
+2. 有站点角色的用户可以登录。
+3. 无站点角色的用户得到 403。
+4. `/api/me` 只返回安全资料和角色。
+5. 原业务收到正确的 `X-KAI-Issuer`、`X-KAI-Subject` 和角色。
+6. 直接访问原业务公网地址不可绕过网关。
+7. 重启 gateway 后有效会话仍存在。
+8. 本地退出和 KAI 全局退出有效。
+9. 不在日志、Git、截图或工单中展示 `secrets.env`。
+
+## 文件位置
+
+```text
+/data/paddi/kai-login-kit/             公共接入包，只读源码与镜像构建文件
+/data/paddi/kai-login-sites/<client>/  每站点运行配置
+  runtime.env                          非秘密配置，0600
+  secrets.env                          Client/数据库/会话秘密，0600
+  compose.yml                          独立网关和 PostgreSQL
+  nginx.conf                           全站反向代理模板
+```
+
+不要复制某个站点的 `secrets.env` 给另一个站点，不要使用通配符 Redirect URI，不要把所有站点做成一个万能 Client。
