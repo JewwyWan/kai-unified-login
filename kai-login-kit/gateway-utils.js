@@ -2,8 +2,11 @@ const IDENTITY_HEADERS = [
   'x-kai-issuer',
   'x-kai-subject',
   'x-kai-username',
+  'x-kai-username-encoding',
   'x-kai-name',
+  'x-kai-name-encoding',
   'x-kai-email',
+  'x-kai-email-encoding',
   'x-kai-roles',
 ];
 
@@ -19,8 +22,32 @@ const HOP_BY_HOP_HEADERS = new Set([
   'upgrade',
 ]);
 
+const MAX_HEADER_LENGTH = 4096;
+
+function truncatePercentEncoded(value) {
+  let result = value.slice(0, MAX_HEADER_LENGTH);
+  while (/%(?:[0-9A-F]?)$/i.test(result)) result = result.slice(0, -1);
+  return result;
+}
+
+function cleanHeader(value) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim();
+}
+
 function safeHeader(value) {
-  return String(value ?? '').replace(/[\r\n]/g, '').slice(0, 4096);
+  const clean = cleanHeader(value);
+  if (/^[\x20-\x7e]*$/.test(clean)) return clean.slice(0, MAX_HEADER_LENGTH);
+  return truncatePercentEncoded(encodeURIComponent(clean.toWellFormed()));
+}
+
+function profileHeader(value) {
+  const clean = cleanHeader(value);
+  return {
+    value: safeHeader(clean),
+    encoding: /^[\x20-\x7e]*$/.test(clean) ? null : 'percent-utf8',
+  };
 }
 
 function withoutGatewayCookie(value) {
@@ -32,14 +59,21 @@ function withoutGatewayCookie(value) {
 }
 
 export function identityHeaders(session) {
-  return {
+  const username = profileHeader(session.profile.preferred_username);
+  const name = profileHeader(session.profile.name);
+  const email = profileHeader(session.profile.email);
+  const headers = {
     'x-kai-issuer': safeHeader(session.owner.iss),
     'x-kai-subject': safeHeader(session.owner.sub),
-    'x-kai-username': safeHeader(session.profile.preferred_username),
-    'x-kai-name': safeHeader(session.profile.name),
-    'x-kai-email': safeHeader(session.profile.email),
+    'x-kai-username': username.value,
+    'x-kai-name': name.value,
+    'x-kai-email': email.value,
     'x-kai-roles': safeHeader((session.roles || []).join(',')),
   };
+  if (username.encoding) headers['x-kai-username-encoding'] = username.encoding;
+  if (name.encoding) headers['x-kai-name-encoding'] = name.encoding;
+  if (email.encoding) headers['x-kai-email-encoding'] = email.encoding;
+  return headers;
 }
 
 export function proxyHeaders(req, upstream, session, { websocket = false } = {}) {

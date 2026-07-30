@@ -71,6 +71,10 @@ X-KAI-Email: <可变资料>
 X-KAI-Roles: user,admin
 ```
 
+`Username`、`Name` 或 `Email` 含中文等非 ASCII 字符时，网关会把对应值编码为 UTF-8 百分号格式，并附加
+`X-KAI-Username-Encoding`、`X-KAI-Name-Encoding` 或 `X-KAI-Email-Encoding: percent-utf8`。
+业务仅在相应 Encoding 头存在时使用 `decodeURIComponent` 解码；ASCII 值保持原样。
+
 业务永久用户键必须使用：
 
 ```text

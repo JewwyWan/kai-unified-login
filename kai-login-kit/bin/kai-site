@@ -6,7 +6,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 KIT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
 KAI_ROOT=${KAI_ROOT:-/data/paddi}
 SITES_DIR=${KAI_LOGIN_SITES_DIR:-$KAI_ROOT/kai-login-sites}
-IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.2.0}
+IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.2.1}
 KC_CONTAINER=${KAI_KEYCLOAK_CONTAINER:-kai-identity-platform-keycloak-1}
 
 die() {
