@@ -542,7 +542,7 @@
         <article class="card panel route-panel" id="panel-hand" hidden>
           <div class="panel-head">
             <div>
-              <h2>手搓站</h2>
+              <h2 tabindex="-1">手搓站</h2>
               <p>不知道的内容可以留空，AI 会先检查服务器。</p>
             </div>
             <button class="change-type" type="button">重新选择</button>
@@ -607,7 +607,7 @@
         <article class="card panel route-panel" id="panel-newapi" hidden>
           <div class="panel-head">
             <div>
-              <h2>New API 站</h2>
+              <h2 tabindex="-1">New API 站</h2>
               <p>保留原有用户、额度、角色和 API Token。</p>
             </div>
             <button class="change-type" type="button">重新选择</button>
@@ -835,10 +835,15 @@ KAI Discovery：${discoveryUrl}
       });
       document.getElementById('panel-hand').hidden = route !== 'hand';
       document.getElementById('panel-newapi').hidden = route !== 'newapi';
+      document.getElementById('start').hidden = true;
       const workspace = document.getElementById('workspace');
       workspace.hidden = false;
       history.replaceState(null, '', `#${route}`);
-      if (shouldScroll) workspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (shouldScroll) {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        workspace.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+        workspace.querySelector('article:not([hidden]) h2').focus({ preventScroll: true });
+      }
     }
 
     document.querySelectorAll('.route-card').forEach(card => {
@@ -847,7 +852,15 @@ KAI Discovery：${discoveryUrl}
 
     document.querySelectorAll('.change-type').forEach(button => {
       button.addEventListener('click', () => {
-        document.getElementById('start').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const start = document.getElementById('start');
+        const workspace = document.getElementById('workspace');
+        workspace.hidden = true;
+        start.hidden = false;
+        document.querySelectorAll('.route-card').forEach(card => card.setAttribute('aria-pressed', 'false'));
+        history.replaceState(null, '', location.pathname + location.search);
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        start.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+        document.getElementById('pick-hand').focus({ preventScroll: true });
       });
     });
 
