@@ -1,0 +1,108 @@
+services:
+  db:
+    image: postgres:16.9-alpine
+    restart: unless-stopped
+    env_file:
+      - secrets.env
+    environment:
+      POSTGRES_DB: kai_enroll
+      POSTGRES_USER: kai_enroll
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - enrollment-db:/var/lib/postgresql/data
+    networks:
+      - enrollment-db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+
+  broker:
+    build: .
+    image: kai-enrollment-service:1.0.0
+    restart: unless-stopped
+    env_file:
+      - secrets.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      PUBLIC_ORIGIN: https://id.kai.com/kai-enroll
+      OIDC_ISSUER: https://id.kai.com/realms/kai
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: kai_enroll
+      DB_USER: kai_enroll
+      KAI_LOGIN_KIT_DOWNLOAD: /downloads/kai-login-kit-v1.3.0.tar.gz
+      KAI_LOGIN_KIT_NAME: kai-login-kit-v1.3.0.tar.gz
+      REQUEST_TTL_MS: 900000
+    volumes:
+      - ./downloads:/downloads:ro
+    networks:
+      - enrollment-edge
+      - enrollment-db
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/kai-enroll/service-health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  gateway:
+    image: kai-login-gateway:1.3.0
+    restart: unless-stopped
+    env_file:
+      - gateway.env
+      - secrets.env
+    environment:
+      AUTH_DB_HOST: db
+      AUTH_DB_PORT: 5432
+      AUTH_DB_NAME: kai_enroll
+      AUTH_DB_USER: kai_enroll
+    ports:
+      - "127.0.0.1:8181:3000"
+    networks:
+      - enrollment-edge
+      - enrollment-db
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  enrollment-edge:
+  enrollment-db:
+    internal: true
+
+volumes:
+  enrollment-db:

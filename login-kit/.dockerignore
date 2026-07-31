@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+runtime.env
+secrets.env
+node_modules
+npm-debug.log*
+sites
+*.tar.gz
+*.md
+tests

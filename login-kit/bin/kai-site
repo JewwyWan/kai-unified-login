@@ -1,0 +1,560 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+KIT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
+KAI_ROOT=${KAI_ROOT:-/data/paddi}
+SITES_DIR=${KAI_LOGIN_SITES_DIR:-$KAI_ROOT/kai-login-sites}
+IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.3.0}
+KC_CONTAINER=${KAI_KEYCLOAK_CONTAINER:-kai-identity-platform-keycloak-1}
+
+die() {
+  printf '错误：%s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+KAI 全站登录快速接入
+
+用法：
+  kai-site build
+  kai-site add <client-id> <https-origin> <upstream-origin> <gateway-port>
+  kai-site native <client-id> <https-origin> <callback-path>
+  kai-site attach <bundle-file> <upstream-origin> <gateway-port>
+  kai-site attach-native <bundle-file>
+  kai-site grant <client-id> <username> [user|admin]
+  kai-site status <client-id>
+  kai-site restart <client-id>
+  kai-site logs <client-id>
+  kai-site list
+
+例子：
+  kai-site build
+  kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
+  kai-site native paddi https://paddi.kai.com /api/oauth/oidc
+  kai-site attach /run/kai-enroll/bundle.json http://host.docker.internal:3100 8091
+EOF
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "缺少命令：$1"
+}
+
+validate_client_id() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9-]{1,50}$ ]] || die "client-id 只能使用 2-51 位小写字母、数字和连字符"
+}
+
+site_dir() {
+  local client_id=$1
+  printf '%s/%s\n' "$SITES_DIR" "$client_id"
+}
+
+compose() {
+  local client_id=$1
+  shift
+  local dir
+  dir=$(site_dir "$client_id")
+  docker compose \
+    -p "kai-login-$client_id" \
+    --env-file "$dir/runtime.env" \
+    --env-file "$dir/secrets.env" \
+    -f "$dir/compose.yml" \
+    "$@"
+}
+
+kc() {
+  docker exec -i "$KC_CONTAINER" sh -s -- "$@" <<'EOS'
+set -eu
+CFG=$(mktemp)
+trap 'rm -f "$CFG"' EXIT
+K=/opt/keycloak/bin/kcadm.sh
+"$K" config credentials \
+  --config "$CFG" \
+  --server http://127.0.0.1:8080 \
+  --realm master \
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" \
+  --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null 2>&1
+"$K" "$@" --config "$CFG"
+EOS
+}
+
+normalize_origin() {
+  python3 - "$1" "$2" <<'PY'
+import sys
+from urllib.parse import urlsplit, urlunsplit
+
+value, kind = sys.argv[1:]
+parsed = urlsplit(value)
+if parsed.scheme not in (("https",) if kind == "app" else ("http", "https")):
+    raise SystemExit(f"{kind} origin 协议无效")
+if not parsed.hostname or parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username or parsed.password:
+    raise SystemExit(f"{kind} 必须是纯 origin，不能包含路径、查询、凭据或 fragment")
+if kind == "app" and parsed.hostname != "localhost" and not parsed.hostname.endswith(".kai.com"):
+    raise SystemExit("站点必须使用 kai.com 域名")
+host = parsed.hostname
+if kind == "upstream" and host in ("127.0.0.1", "localhost"):
+    host = "host.docker.internal"
+port = f":{parsed.port}" if parsed.port else ""
+print(urlunsplit((parsed.scheme, f"{host}{port}", "", "", "")))
+PY
+}
+
+client_uuid() {
+  local client_id=$1
+  local json
+  json=$(kc get clients -r kai -q "clientId=$client_id" --fields id,clientId)
+  python3 -c '
+import json,sys
+items=json.load(sys.stdin)
+exact=[item for item in items if item.get("clientId")==sys.argv[1]]
+print(exact[0]["id"] if len(exact)==1 else "")
+' "$client_id" <<<"$json"
+}
+
+create_client() {
+  local client_id=$1
+  local app_origin=$2
+  local temp_json remote_json uuid
+  temp_json=$(mktemp)
+  remote_json="/tmp/kai-login-client-${client_id}-$$.json"
+  python3 - "$client_id" "$app_origin" >"$temp_json" <<'PY'
+import json,sys
+client_id, origin = sys.argv[1:]
+json.dump({
+    "clientId": client_id,
+    "name": f"KAI site: {client_id}",
+    "enabled": True,
+    "clientAuthenticatorType": "client-secret",
+    "standardFlowEnabled": True,
+    "implicitFlowEnabled": False,
+    "directAccessGrantsEnabled": False,
+    "serviceAccountsEnabled": False,
+    "publicClient": False,
+    "frontchannelLogout": False,
+    "rootUrl": origin,
+    "baseUrl": origin,
+    "redirectUris": [f"{origin}/auth/callback"],
+    "webOrigins": [origin],
+    "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": f"{origin}/auth/logged-out",
+        "backchannel.logout.url": f"{origin}/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+    },
+    "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email"],
+    "optionalClientScopes": []
+}, sys.stdout, separators=(",", ":"))
+PY
+  docker cp "$temp_json" "$KC_CONTAINER:$remote_json" >/dev/null
+  uuid=$(kc create clients -r kai -f "$remote_json" -i)
+  kc create "clients/$uuid/roles" -r kai -s name=user -s 'description=Site user' >/dev/null
+  kc create "clients/$uuid/roles" -r kai -s name=admin -s 'description=Site administrator' >/dev/null
+  docker exec "$KC_CONTAINER" rm -f -- "$remote_json" >/dev/null
+  rm -f -- "$temp_json"
+  printf '%s\n' "$uuid"
+}
+
+create_native_client() {
+  local client_id=$1
+  local app_origin=$2
+  local callback_path=$3
+  local temp_json remote_json uuid
+  temp_json=$(mktemp)
+  remote_json="/tmp/kai-native-client-${client_id}-$$.json"
+  python3 - "$client_id" "$app_origin" "$callback_path" >"$temp_json" <<'PY'
+import json,sys
+client_id, origin, callback_path = sys.argv[1:]
+json.dump({
+    "clientId": client_id,
+    "name": f"KAI native OIDC: {client_id}",
+    "enabled": True,
+    "clientAuthenticatorType": "client-secret",
+    "standardFlowEnabled": True,
+    "implicitFlowEnabled": False,
+    "directAccessGrantsEnabled": False,
+    "serviceAccountsEnabled": False,
+    "publicClient": False,
+    "frontchannelLogout": False,
+    "rootUrl": origin,
+    "baseUrl": origin,
+    "redirectUris": [f"{origin}{callback_path}"],
+    "webOrigins": [origin],
+    "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": f"{origin}/",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+    },
+    "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email"],
+    "optionalClientScopes": []
+}, sys.stdout, separators=(",", ":"))
+PY
+  docker cp "$temp_json" "$KC_CONTAINER:$remote_json" >/dev/null
+  uuid=$(kc create clients -r kai -f "$remote_json" -i)
+  kc create "clients/$uuid/roles" -r kai -s name=user -s 'description=Site user' >/dev/null
+  kc create "clients/$uuid/roles" -r kai -s name=admin -s 'description=Site administrator' >/dev/null
+  docker exec "$KC_CONTAINER" rm -f -- "$remote_json" >/dev/null
+  rm -f -- "$temp_json"
+  printf '%s\n' "$uuid"
+}
+
+client_secret() {
+  local uuid=$1
+  local json
+  json=$(kc get "clients/$uuid/client-secret" -r kai)
+  python3 -c '
+import json,sys
+value=json.load(sys.stdin).get("value")
+if not value: raise SystemExit("Keycloak 未返回 Client Secret")
+print(value)
+' <<<"$json"
+}
+
+write_site_files() {
+  local client_id=$1 app_origin=$2 upstream_origin=$3 port=$4 secret=$5
+  local dir
+  dir=$(site_dir "$client_id")
+  install -d -m 700 "$dir"
+
+  cat >"$dir/runtime.env" <<EOF
+HOST=0.0.0.0
+PORT=3000
+OIDC_ISSUER=https://id.kai.com/realms/kai
+OIDC_CLIENT_ID=$client_id
+APP_ORIGIN=$app_origin
+UPSTREAM_ORIGIN=$upstream_origin
+ACCESS_POLICY=authenticated
+REQUIRED_ROLES=user,admin
+AUTH_COOKIE_SECURE=true
+AUTH_IDLE_TTL_MS=1800000
+AUTH_ABSOLUTE_TTL_MS=28800000
+AUTH_TRANSACTION_TTL_MS=600000
+GATEWAY_PORT=$port
+PUBLIC_PATHS=
+EOF
+
+  cat >"$dir/secrets.env" <<EOF
+OIDC_CLIENT_SECRET=$secret
+AUTH_DB_PASSWORD=$(openssl rand -hex 32)
+AUTH_SESSION_SECRET=$(openssl rand -hex 32)
+EOF
+
+  cat >"$dir/compose.yml" <<EOF
+services:
+  db:
+    image: postgres:16.9-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kai_login
+      POSTGRES_USER: kai_login
+      POSTGRES_PASSWORD: \${AUTH_DB_PASSWORD}
+    volumes:
+      - auth-db:/var/lib/postgresql/data
+    networks:
+      - auth-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \$\$POSTGRES_USER -d \$\$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+
+  gateway:
+    image: $IMAGE
+    restart: unless-stopped
+    env_file:
+      - runtime.env
+      - secrets.env
+    environment:
+      AUTH_DB_HOST: db
+      AUTH_DB_PORT: 5432
+      AUTH_DB_NAME: kai_login
+      AUTH_DB_USER: kai_login
+    ports:
+      - "127.0.0.1:\${GATEWAY_PORT}:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - edge-net
+      - auth-net
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  edge-net:
+  auth-net:
+    internal: true
+
+volumes:
+  auth-db:
+EOF
+
+  cat >"$dir/nginx.conf" <<EOF
+# 将该站点全部公网流量转发到 KAI 登录网关，不能保留绕过网关的旧公网入口。
+location / {
+    proxy_pass http://127.0.0.1:$port;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection \$connection_upgrade;
+    proxy_buffering off;
+}
+EOF
+
+  chmod 600 "$dir/runtime.env" "$dir/secrets.env" "$dir/compose.yml" "$dir/nginx.conf"
+}
+
+wait_healthy() {
+  local client_id=$1 container status
+  container=$(compose "$client_id" ps -q gateway)
+  [[ -n "$container" ]] || die "网关容器未创建"
+  for _ in $(seq 1 45); do
+    status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container")
+    [[ "$status" == healthy ]] && return 0
+    [[ "$status" == unhealthy || "$status" == exited ]] && break
+    sleep 2
+  done
+  compose "$client_id" logs --tail 50 gateway >&2 || true
+  die "网关未达到 healthy"
+}
+
+cmd_build() {
+  docker build -t "$IMAGE" "$KIT_DIR"
+  printf '已构建：%s\n' "$IMAGE"
+}
+
+cmd_add() {
+  [[ $# -eq 4 ]] || die "用法：kai-site add <client-id> <https-origin> <upstream-origin> <gateway-port>"
+  local client_id=$1 app_origin upstream_origin port=$4 dir uuid secret
+  validate_client_id "$client_id"
+  app_origin=$(normalize_origin "$2" app)
+  upstream_origin=$(normalize_origin "$3" upstream)
+  [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1024 && port <= 65535 )) || die "gateway-port 必须为 1024-65535"
+  dir=$(site_dir "$client_id")
+  [[ ! -e "$dir" ]] || die "站点目录已存在：$dir"
+  docker inspect "$KC_CONTAINER" >/dev/null 2>&1 || die "找不到 Keycloak 容器：$KC_CONTAINER"
+  [[ -z "$(client_uuid "$client_id")" ]] || die "Keycloak Client 已存在：$client_id"
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || die "请先执行：kai-site build"
+  python3 - "$port" <<'PY'
+import socket,sys
+port=int(sys.argv[1])
+with socket.socket() as sock:
+    if sock.connect_ex(("127.0.0.1", port)) == 0:
+        raise SystemExit(f"端口已被占用：{port}")
+PY
+
+  uuid=$(create_client "$client_id" "$app_origin")
+  secret=$(client_secret "$uuid")
+  write_site_files "$client_id" "$app_origin" "$upstream_origin" "$port" "$secret"
+  unset secret
+  compose "$client_id" up -d
+  wait_healthy "$client_id"
+
+  printf '\n接入完成：%s\n' "$client_id"
+  printf '网关：127.0.0.1:%s\n' "$port"
+  printf 'Nginx 模板：%s/nginx.conf\n' "$dir"
+  printf '访问策略：所有已登录 KAI 用户默认为普通 user；admin 必须由平台管理员单独授予。\n'
+}
+
+cmd_native() {
+  [[ $# -eq 3 ]] || die "用法：kai-site native <client-id> <https-origin> <callback-path>"
+  local client_id=$1 app_origin callback_path=$3 dir uuid secret
+  validate_client_id "$client_id"
+  app_origin=$(normalize_origin "$2" app)
+  [[ "$callback_path" == /* ]] || die "callback-path 必须以 / 开头"
+  [[ "$callback_path" != //* && "$callback_path" != *\\* && "$callback_path" != *'?'* && "$callback_path" != *'#'* ]] \
+    || die "callback-path 不能包含双斜线、反斜线、查询或 fragment"
+  docker inspect "$KC_CONTAINER" >/dev/null 2>&1 || die "找不到 Keycloak 容器：$KC_CONTAINER"
+  [[ -z "$(client_uuid "$client_id")" ]] || die "Keycloak Client 已存在：$client_id"
+  dir="$KAI_ROOT/kai-native-oidc/$client_id"
+  [[ ! -e "$dir" ]] || die "Native OIDC 配置目录已存在：$dir"
+
+  uuid=$(create_native_client "$client_id" "$app_origin" "$callback_path")
+  secret=$(client_secret "$uuid")
+  install -d -m 700 "$dir"
+  cat >"$dir/oidc.env" <<EOF
+OIDC_DISCOVERY_URL=https://id.kai.com/realms/kai/.well-known/openid-configuration
+OIDC_ISSUER=https://id.kai.com/realms/kai
+OIDC_CLIENT_ID=$client_id
+OIDC_CLIENT_SECRET=$secret
+OIDC_CALLBACK_URL=$app_origin$callback_path
+EOF
+  chmod 600 "$dir/oidc.env"
+  unset secret
+
+  printf '\nNative OIDC Client 已创建：%s\n' "$client_id"
+  printf '安全配置文件：%s/oidc.env\n' "$dir"
+  printf '请只在可信终端读取 Client Secret，不要粘贴到聊天或 Git。\n'
+}
+
+bundle_fields() {
+  local bundle=$1 expected_mode=$2
+  [[ -f "$bundle" ]] || die "找不到一次性接入配置：$bundle"
+  local mode
+  mode=$(stat -c '%a' "$bundle")
+  (( (8#$mode & 077) == 0 )) || die "一次性接入配置权限必须是 0600"
+  python3 - "$bundle" "$expected_mode" <<'PY'
+import json,sys
+path, expected = sys.argv[1:]
+with open(path, encoding="utf-8") as handle:
+    value=json.load(handle)
+required=("mode","issuer","clientId","clientSecret","appOrigin","callbackPath")
+if value.get("version") != 1 or any(not isinstance(value.get(key),str) or not value[key] for key in required):
+    raise SystemExit("一次性接入配置格式无效")
+if value["mode"] != expected:
+    raise SystemExit(f"接入模式不匹配：期望 {expected}")
+if value["issuer"] != "https://id.kai.com/realms/kai":
+    raise SystemExit("OIDC Issuer 不受信任")
+for key in required:
+    print(value[key])
+PY
+}
+
+cmd_attach() {
+  [[ $# -eq 3 ]] || die "用法：kai-site attach <bundle-file> <upstream-origin> <gateway-port>"
+  local bundle=$1 upstream_origin port=$3 fields mode issuer client_id secret app_origin callback_path dir
+  upstream_origin=$(normalize_origin "$2" upstream)
+  [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1024 && port <= 65535 )) || die "gateway-port 必须为 1024-65535"
+  mapfile -t fields < <(bundle_fields "$bundle" gateway)
+  [[ ${#fields[@]} -eq 6 ]] || die "一次性接入配置字段不完整"
+  mode=${fields[0]}
+  issuer=${fields[1]}
+  client_id=${fields[2]}
+  secret=${fields[3]}
+  app_origin=$(normalize_origin "${fields[4]}" app)
+  callback_path=${fields[5]}
+  [[ "$callback_path" == "/auth/callback" ]] || die "网关回调路径不受支持"
+  validate_client_id "$client_id"
+  dir=$(site_dir "$client_id")
+  [[ ! -e "$dir" ]] || die "站点目录已存在：$dir"
+  python3 - "$port" <<'PY'
+import socket,sys
+port=int(sys.argv[1])
+with socket.socket() as sock:
+    if sock.connect_ex(("127.0.0.1", port)) == 0:
+        raise SystemExit(f"端口已被占用：{port}")
+PY
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$KIT_DIR"
+  write_site_files "$client_id" "$app_origin" "$upstream_origin" "$port" "$secret"
+  unset secret
+  compose "$client_id" up -d
+  wait_healthy "$client_id"
+  printf '\n异机接入完成：%s\n' "$client_id"
+  printf '网关：127.0.0.1:%s\n' "$port"
+  printf 'Nginx 模板：%s/nginx.conf\n' "$dir"
+}
+
+cmd_attach_native() {
+  [[ $# -eq 1 ]] || die "用法：kai-site attach-native <bundle-file>"
+  local bundle=$1 fields mode issuer client_id secret app_origin callback_path dir
+  mapfile -t fields < <(bundle_fields "$bundle" native)
+  [[ ${#fields[@]} -eq 6 ]] || die "一次性接入配置字段不完整"
+  mode=${fields[0]}
+  issuer=${fields[1]}
+  client_id=${fields[2]}
+  secret=${fields[3]}
+  app_origin=$(normalize_origin "${fields[4]}" app)
+  callback_path=${fields[5]}
+  validate_client_id "$client_id"
+  [[ "$callback_path" == /* && "$callback_path" != //* && "$callback_path" != *\\* ]] \
+    || die "回调路径无效"
+  dir="$KAI_ROOT/kai-native-oidc/$client_id"
+  [[ ! -e "$dir" ]] || die "Native OIDC 配置目录已存在：$dir"
+  install -d -m 700 "$dir"
+  cat >"$dir/oidc.env" <<EOF
+OIDC_DISCOVERY_URL=https://id.kai.com/realms/kai/.well-known/openid-configuration
+OIDC_ISSUER=$issuer
+OIDC_CLIENT_ID=$client_id
+OIDC_CLIENT_SECRET=$secret
+OIDC_CALLBACK_URL=$app_origin$callback_path
+EOF
+  chmod 600 "$dir/oidc.env"
+  unset secret
+  printf '\n异机 Native OIDC 配置已保存：%s/oidc.env\n' "$dir"
+  printf '请只由目标服务器上的部署程序读取，不要输出到聊天或日志。\n'
+}
+
+cmd_grant() {
+  [[ $# -ge 2 && $# -le 3 ]] || die "用法：kai-site grant <client-id> <username> [user|admin]"
+  local client_id=$1 username=$2 role=${3:-user}
+  validate_client_id "$client_id"
+  [[ "$role" == user || "$role" == admin ]] || die "role 只能是 user 或 admin"
+  docker inspect "$KC_CONTAINER" >/dev/null 2>&1 || die "找不到 Keycloak 容器：$KC_CONTAINER"
+  [[ -n "$(client_uuid "$client_id")" ]] || die "Keycloak Client 不存在：$client_id"
+  kc add-roles -r kai --uusername "$username" --cclientid "$client_id" --rolename "$role" >/dev/null
+  printf '已授权：%s -> %s:%s\n' "$username" "$client_id" "$role"
+}
+
+cmd_status() {
+  [[ $# -eq 1 ]] || die "用法：kai-site status <client-id>"
+  compose "$1" ps
+}
+
+cmd_restart() {
+  [[ $# -eq 1 ]] || die "用法：kai-site restart <client-id>"
+  compose "$1" restart gateway
+  wait_healthy "$1"
+  printf '网关已健康重启：%s\n' "$1"
+}
+
+cmd_logs() {
+  [[ $# -eq 1 ]] || die "用法：kai-site logs <client-id>"
+  compose "$1" logs --tail 100 gateway
+}
+
+cmd_list() {
+  install -d -m 700 "$SITES_DIR"
+  find "$SITES_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort
+}
+
+main() {
+  need docker
+  need python3
+  need openssl
+  mkdir -p "$SITES_DIR"
+  chmod 700 "$SITES_DIR"
+  local command=${1:-help}
+  shift || true
+  case "$command" in
+    build) cmd_build "$@" ;;
+    add) cmd_add "$@" ;;
+    native) cmd_native "$@" ;;
+    attach) cmd_attach "$@" ;;
+    attach-native) cmd_attach_native "$@" ;;
+    grant) cmd_grant "$@" ;;
+    status) cmd_status "$@" ;;
+    restart) cmd_restart "$@" ;;
+    logs) cmd_logs "$@" ;;
+    list) cmd_list "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; die "未知命令：$command" ;;
+  esac
+}
+
+main "$@"

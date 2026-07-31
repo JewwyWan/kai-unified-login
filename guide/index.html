@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="填写站点信息，生成可直接交给 AI 的 KAI 统一登录部署提示词。">
+  <title>KAI 统一登录 · AI 一键接入</title>
+  <style>
+    :root {
+      --ink: #17211d;
+      --muted: #68736d;
+      --paper: #f5f3ec;
+      --card: rgba(255, 255, 255, .9);
+      --line: rgba(23, 33, 29, .14);
+      --green: #0b6b4f;
+      --green-deep: #064a38;
+      --mint: #dff4e9;
+      --mint-soft: #f0faf5;
+      --orange: #d96b2b;
+      --orange-soft: #fff4eb;
+      --code: #101a17;
+      --shadow: 0 22px 60px rgba(36, 49, 43, .09);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 0%, rgba(40, 167, 116, .14), transparent 30rem),
+        radial-gradient(circle at 95% 20%, rgba(217, 107, 43, .08), transparent 25rem),
+        var(--paper);
+    }
+
+    button, input { font: inherit; }
+    button { touch-action: manipulation; }
+    a { color: inherit; }
+    .shell { width: min(980px, calc(100% - 32px)); margin: 0 auto; }
+
+    .topbar {
+      border-bottom: 1px solid var(--line);
+      background: rgba(245, 243, 236, .86);
+      backdrop-filter: blur(14px);
+    }
+
+    .nav {
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 850;
+      letter-spacing: -.03em;
+    }
+
+    .mark {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      background: var(--green);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(11, 107, 79, .22);
+    }
+
+    .nav-note {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .hero {
+      padding: clamp(52px, 8vw, 82px) 0 34px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 11px;
+      color: var(--green-deep);
+      background: var(--mint);
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 760;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      background: #20a976;
+      border-radius: 50%;
+      box-shadow: 0 0 0 5px rgba(32, 169, 118, .13);
+    }
+
+    h1 {
+      max-width: 900px;
+      margin: 20px auto 14px;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+      font-size: clamp(40px, 5.2vw, 56px);
+      line-height: 1.03;
+      letter-spacing: -.06em;
+    }
+
+    .hero-copy {
+      max-width: 650px;
+      margin: 0 auto;
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1.7;
+    }
+
+    .type-heading {
+      margin: 34px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .help {
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      color: var(--green-deep);
+      background: var(--mint);
+      border: 1px solid rgba(11, 107, 79, .24);
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .help:hover,
+    .help:focus-visible,
+    .help[aria-expanded="true"] {
+      color: #fff;
+      background: var(--green);
+      outline: none;
+    }
+
+    .help-text {
+      margin: 0;
+      padding: 10px 12px;
+      color: var(--green-deep);
+      background: var(--mint-soft);
+      border: 1px solid rgba(11, 107, 79, .15);
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 540;
+      line-height: 1.55;
+    }
+
+    .help-text[hidden] { display: none; }
+    .type-help {
+      max-width: 620px;
+      margin: 0 auto 13px;
+      text-align: left;
+    }
+
+    .route-picker {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 13px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .route-card {
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 42px 1fr 22px;
+      gap: 14px;
+      align-items: center;
+      color: var(--ink);
+      text-align: left;
+      background: rgba(255, 255, 255, .74);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 34px rgba(36, 49, 43, .05);
+      cursor: pointer;
+    }
+
+    .route-card:hover,
+    .route-card[aria-pressed="true"] {
+      border-color: var(--green);
+      background: #fff;
+      box-shadow: 0 16px 42px rgba(11, 107, 79, .11);
+      transform: translateY(-1px);
+    }
+
+    .route-icon {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      color: var(--green);
+      background: var(--mint);
+      border-radius: 12px;
+      font-weight: 900;
+    }
+
+    .route-card strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 18px;
+    }
+
+    .route-card small {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .route-arrow {
+      color: var(--green);
+      font-size: 21px;
+      font-weight: 800;
+    }
+
+    .workspace {
+      padding: 18px 0 50px;
+      scroll-margin-top: 20px;
+    }
+
+    .workspace[hidden],
+    .route-panel[hidden] { display: none; }
+
+    .card {
+      overflow: hidden;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel {
+      padding: clamp(22px, 4vw, 36px);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .panel-head h2 {
+      margin: 0 0 6px;
+      font-size: clamp(27px, 4vw, 38px);
+      letter-spacing: -.045em;
+    }
+
+    .panel-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .change-type {
+      min-height: 36px;
+      padding: 0 12px;
+      flex: 0 0 auto;
+      color: var(--green-deep);
+      background: var(--mint-soft);
+      border: 1px solid rgba(11, 107, 79, .2);
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 760;
+      cursor: pointer;
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 13px;
+    }
+
+    .field {
+      min-width: 0;
+      display: grid;
+      gap: 7px;
+    }
+
+    .field-wide { grid-column: 1 / -1; }
+    .field-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 740;
+    }
+
+    input {
+      width: 100%;
+      min-height: 45px;
+      padding: 0 12px;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(11, 107, 79, .1);
+    }
+
+    .advanced {
+      margin-top: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .48);
+    }
+
+    .advanced summary {
+      padding: 12px 14px;
+      color: var(--green-deep);
+      font-size: 13px;
+      font-weight: 780;
+      cursor: pointer;
+    }
+
+    .advanced .fields {
+      padding: 2px 14px 14px;
+    }
+
+    .output-heading {
+      margin: 24px 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 820;
+    }
+
+    .promptbox {
+      position: relative;
+      max-height: 330px;
+      min-height: 170px;
+      padding: 18px 18px 70px;
+      overflow: auto;
+      color: #d9eee5;
+      background: var(--code);
+      border-radius: 14px;
+    }
+
+    .promptbox code {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 12.5px/1.62 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    .copy-main {
+      position: sticky;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      min-height: 48px;
+      margin-top: 16px;
+      color: #fff;
+      background: var(--green);
+      border: 0;
+      border-radius: 11px;
+      font-weight: 820;
+      cursor: pointer;
+      box-shadow: 0 -18px 28px var(--code);
+    }
+
+    .copy-main:hover { background: #0a5b45; }
+
+    .done-note {
+      margin: 10px 0 0;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+    }
+
+    footer {
+      padding: 6px 0 42px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: center;
+    }
+
+    .footer-links a {
+      color: var(--green-deep);
+      text-decoration: none;
+      font-weight: 700;
+    }
+
+    .footer-links a:hover { text-decoration: underline; }
+
+    .footer-detail {
+      margin-top: 10px;
+      background: rgba(255, 255, 255, .55);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      scroll-margin-top: 20px;
+    }
+
+    .footer-detail summary {
+      padding: 13px 15px;
+      color: var(--green-deep);
+      font-weight: 780;
+      cursor: pointer;
+    }
+
+    .footer-detail-body {
+      padding: 0 15px 15px;
+      line-height: 1.65;
+    }
+
+    .footer-detail-body ol,
+    .footer-detail-body ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+
+    .manual-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .manual-box {
+      padding: 13px;
+      color: var(--ink);
+      background: #fff;
+      border-radius: 10px;
+    }
+
+    .manual-box strong { color: var(--green-deep); }
+    .warning {
+      margin-top: 10px;
+      padding: 10px 12px;
+      color: #6f3b20;
+      background: var(--orange-soft);
+      border-left: 3px solid var(--orange);
+      border-radius: 8px;
+    }
+
+    .copyright {
+      margin-top: 20px;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      color: #7b847f;
+      font-size: 12px;
+    }
+
+    @media (max-width: 680px) {
+      .shell { width: min(100% - 22px, 980px); }
+      .nav-note { display: none; }
+      .hero { padding-top: 46px; }
+      h1 {
+        font-size: clamp(36px, 10.5vw, 46px);
+        line-height: 1.08;
+        letter-spacing: -.05em;
+      }
+      h1 span { display: block; }
+      .route-picker,
+      .fields,
+      .manual-columns { grid-template-columns: 1fr; }
+      .field-wide { grid-column: auto; }
+      .route-card { padding: 16px; }
+      .panel-head { flex-direction: column; }
+      .copyright { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell nav">
+      <div class="brand"><span class="mark">K</span><span>KAI 统一登录</span></div>
+      <span class="nav-note">注册一次 · 全站通行</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="start">
+      <div class="shell">
+        <span class="eyebrow"><span class="dot"></span>AI 快速接入</span>
+        <h1><span>填入信息，</span><span>复制AI提示词，</span><span>一键部署</span></h1>
+        <p class="hero-copy">先选择站点类型，只填写必要信息。生成后复制给能连接服务器的 AI 即可。</p>
+
+        <div class="type-heading">
+          <span>选择站点类型</span>
+          <button class="help" type="button" aria-expanded="false" aria-controls="help-route-type" title="不知道选哪个？">?</button>
+        </div>
+        <p class="help-text type-help" id="help-route-type" hidden>咱们公司大部分站点分两类：AI 写的页面或应用，选“手搓站”；基于 New API 架构的模型零售站，选“New API”。实在不确定，就先选最接近的一项，提示词会要求 AI 上服务器检查。</p>
+
+        <div class="route-picker" aria-label="选择站点类型">
+          <button class="route-card" id="pick-hand" type="button" data-route="hand" aria-pressed="false">
+            <span class="route-icon">AI</span>
+            <span><strong>手搓站</strong><small>自己写的网页、后台或应用</small></span>
+            <span class="route-arrow">→</span>
+          </button>
+          <button class="route-card" id="pick-newapi" type="button" data-route="newapi" aria-pressed="false">
+            <span class="route-icon">N</span>
+            <span><strong>New API 站</strong><small>模型零售、额度与 Token 系统</small></span>
+            <span class="route-arrow">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspace" id="workspace" hidden>
+      <div class="shell">
+        <article class="card panel route-panel" id="panel-hand" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>手搓站</h2>
+              <p>不知道的内容可以留空，AI 会先检查服务器。</p>
+            </div>
+            <button class="change-type" type="button">重新选择</button>
+          </div>
+
+          <div class="fields">
+            <div class="field">
+              <div class="field-title"><label for="hand-name">站点名称</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-name">?</button></div>
+              <p class="help-text" id="help-hand-name" hidden>方便 AI 识别，可以写中文，例如“供应商平台”。</p>
+              <input id="hand-name" value="我的站点" autocomplete="off">
+            </div>
+            <div class="field">
+              <div class="field-title"><label for="hand-origin">站点公网地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-origin">?</button></div>
+              <p class="help-text" id="help-hand-origin" hidden>用户打开的网站地址，只填协议和域名，例如 https://demo.kai.com。</p>
+              <input id="hand-origin" value="https://my-site.kai.com" inputmode="url" autocomplete="off">
+            </div>
+            <div class="field field-wide">
+              <div class="field-title"><label for="hand-ssh">SSH 地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-ssh">?</button></div>
+              <p class="help-text" id="help-hand-ssh" hidden>能登录网站服务器的“用户名@IP或域名”，例如 ubuntu@95.40.25.1。</p>
+              <input id="hand-ssh" value="ubuntu@SERVER_IP" autocomplete="off">
+            </div>
+          </div>
+
+          <details class="advanced">
+            <summary>高级信息（可不填）</summary>
+            <div class="fields">
+              <div class="field">
+                <div class="field-title"><label for="hand-client">Client ID</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-client">?</button></div>
+                <p class="help-text" id="help-hand-client" hidden>KAI 中的站点唯一短名称，建议用小写字母、数字和短横线。</p>
+                <input id="hand-client" value="my-site" autocomplete="off">
+              </div>
+              <div class="field">
+                <div class="field-title"><label for="hand-stack">技术栈</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-stack">?</button></div>
+                <p class="help-text" id="help-hand-stack" hidden>例如纯 HTML、Next.js、Flask；不知道就保留“请先检测”。</p>
+                <input id="hand-stack" value="请先检测" autocomplete="off">
+              </div>
+              <div class="field field-wide">
+                <div class="field-title"><label for="hand-upstream">原应用内部地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-upstream">?</button></div>
+                <p class="help-text" id="help-hand-upstream" hidden>登录后网关把请求交给服务器里的哪个程序，例如 http://host.docker.internal:3000。不是公网域名；不知道就留空。</p>
+                <input id="hand-upstream" value="" placeholder="不知道就留空，让 AI 检测" inputmode="url" autocomplete="off">
+              </div>
+              <div class="field">
+                <div class="field-title"><label for="hand-kit">Login Kit 目录（仅同机）</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-kit">?</button></div>
+                <p class="help-text" id="help-hand-kit" hidden>只有网站也部署在 95.40.25.1 时才填 /data/paddi/kai-login-kit。网站在其他服务器时不要照抄 Paddi 的目录，保持留空，由 AI 标记为需要中央创建 Client。</p>
+                <input id="hand-kit" value="" placeholder="异机留空；同机填 /data/paddi/kai-login-kit" autocomplete="off">
+              </div>
+              <div class="field">
+                <div class="field-title"><label for="hand-port">网关端口</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-port">?</button></div>
+                <p class="help-text" id="help-hand-port" hidden>登录网关使用的空闲本机端口。不确定时让 AI 自动寻找。</p>
+                <input id="hand-port" value="自动选择" autocomplete="off">
+              </div>
+            </div>
+          </details>
+
+          <div class="output-heading">
+            <span>生成的 AI 提示词</span>
+            <button class="help" type="button" aria-expanded="false" aria-controls="help-hand-output">?</button>
+          </div>
+          <p class="help-text" id="help-hand-output" hidden>把结果完整复制给能 SSH 到服务器的 AI。它会先检查、再接入、最后验证；不要把服务器密码或 Secret 粘进提示词。</p>
+          <div class="promptbox">
+            <code id="hand-prompt"></code>
+            <button class="copy-main" type="button" data-copy="hand-prompt">复制 AI 提示词</button>
+          </div>
+          <p class="done-note">复制后粘贴给 AI，剩下的交给它完成。</p>
+        </article>
+
+        <article class="card panel route-panel" id="panel-newapi" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>New API 站</h2>
+              <p>保留原有用户、额度、角色和 API Token。</p>
+            </div>
+            <button class="change-type" type="button">重新选择</button>
+          </div>
+
+          <div class="fields">
+            <div class="field">
+              <div class="field-title"><label for="newapi-name">站点名称</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-name">?</button></div>
+              <p class="help-text" id="help-newapi-name" hidden>方便 AI 识别，例如“模型零售站”。</p>
+              <input id="newapi-name" value="我的 New API" autocomplete="off">
+            </div>
+            <div class="field">
+              <div class="field-title"><label for="newapi-origin">站点公网地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-origin">?</button></div>
+              <p class="help-text" id="help-newapi-origin" hidden>用户打开的 HTTPS 地址，只填协议和域名，不加 /console 等路径。</p>
+              <input id="newapi-origin" value="https://api-site.kai.com" inputmode="url" autocomplete="off">
+            </div>
+            <div class="field field-wide">
+              <div class="field-title"><label for="newapi-ssh">SSH 地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-ssh">?</button></div>
+              <p class="help-text" id="help-newapi-ssh" hidden>能登录 New API 所在服务器的“用户名@IP或域名”。</p>
+              <input id="newapi-ssh" value="ubuntu@SERVER_IP" autocomplete="off">
+            </div>
+          </div>
+
+          <details class="advanced">
+            <summary>高级信息（可不填）</summary>
+            <div class="fields">
+              <div class="field">
+                <div class="field-title"><label for="newapi-client">Client ID</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-client">?</button></div>
+                <p class="help-text" id="help-newapi-client" hidden>KAI 中该实例的唯一短名称，建议使用小写字母、数字和短横线。</p>
+                <input id="newapi-client" value="my-new-api" autocomplete="off">
+              </div>
+              <div class="field">
+                <div class="field-title"><label for="newapi-service">容器或服务名</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-service">?</button></div>
+                <p class="help-text" id="help-newapi-service" hidden>一般是 new-api；二开项目不知道时保留“请先检测”。</p>
+                <input id="newapi-service" value="new-api" autocomplete="off">
+              </div>
+              <div class="field">
+                <div class="field-title"><label for="newapi-kit">Login Kit 目录（仅同机）</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-kit">?</button></div>
+                <p class="help-text" id="help-newapi-kit" hidden>只有 New API 也在 95.40.25.1 时才填 /data/paddi/kai-login-kit。其他服务器保持留空，不能复制 Paddi 的绝对路径。</p>
+                <input id="newapi-kit" value="" placeholder="异机留空；同机填 /data/paddi/kai-login-kit" autocomplete="off">
+              </div>
+              <div class="field">
+                <div class="field-title"><label for="newapi-callback">OIDC 回调路径</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-callback">?</button></div>
+                <p class="help-text" id="help-newapi-callback" hidden>官方 New API 一般是 /api/oauth/oidc，通常不用改；AI 会核对二开版本。</p>
+                <input id="newapi-callback" value="/api/oauth/oidc" autocomplete="off">
+              </div>
+              <div class="field field-wide">
+                <div class="field-title"><label for="newapi-admin">后台设置页</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-admin">?</button></div>
+                <p class="help-text" id="help-newapi-admin" hidden>不同版本路径可能不同；不知道可留空，让 AI 自动寻找真实后台入口。</p>
+                <input id="newapi-admin" value="" placeholder="不知道就留空，让 AI 检测" inputmode="url" autocomplete="off">
+              </div>
+            </div>
+          </details>
+
+          <div class="output-heading">
+            <span>生成的 AI 提示词</span>
+            <button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-output">?</button>
+          </div>
+          <p class="help-text" id="help-newapi-output" hidden>把结果完整复制给能 SSH 到服务器的 AI。它会检查 New API 版本、备份数据、配置 OIDC 并验证；不要把 Root 密码或 Secret 粘进提示词。</p>
+          <div class="promptbox">
+            <code id="newapi-prompt"></code>
+            <button class="copy-main" type="button" data-copy="newapi-prompt">复制 AI 提示词</button>
+          </div>
+          <p class="done-note">复制后粘贴给 AI，剩下的交给它完成。</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell footer-inner">
+      <div class="footer-links">
+        <a href="#manual-guide" data-open-detail="manual-guide">需要自己操作？</a>
+        <a href="#access-rules" data-open-detail="access-rules">查看接入底线</a>
+        <a href="https://id.kai.com/realms/kai/.well-known/openid-configuration" target="_blank" rel="noreferrer">KAI Discovery</a>
+      </div>
+
+      <details class="footer-detail" id="manual-guide">
+        <summary>手动接入说明</summary>
+        <div class="footer-detail-body manual-columns">
+          <div class="manual-box">
+            <strong>手搓站</strong>
+            <ol>
+              <li>备份配置，运行 Login Kit 的 <code>kai-site add</code>。</li>
+              <li>让 Nginx 将网页流量转到登录网关。</li>
+              <li>验证注册、登录、退出、重启与公网无绕过。</li>
+            </ol>
+          </div>
+          <div class="manual-box">
+            <strong>New API 站</strong>
+            <ol>
+              <li>备份数据库，运行 <code>kai-site native</code> 创建 OIDC Client。</li>
+              <li>在 New API 后台填写 KAI Discovery、Client ID 与 Secret。</li>
+              <li>打开 OIDC 登录和新用户注册，验证普通用户与旧 Token。</li>
+            </ol>
+            <div class="warning">不要给 <code>/v1/*</code> 套浏览器登录网关，否则 API 客户端会收到 302。</div>
+          </div>
+        </div>
+      </details>
+
+      <details class="footer-detail" id="access-rules">
+        <summary>接入底线</summary>
+        <div class="footer-detail-body">
+          <ul>
+            <li>永久身份使用 OIDC <code>iss + sub</code>，邮箱和用户名只作资料。</li>
+            <li>每站使用独立 Client 和 Host-only Cookie，不共享 <code>.kai.com</code> Cookie。</li>
+            <li>Secret、密码、Cookie、Token 不得进入网页、聊天或公开日志。</li>
+            <li>上线前验证无绕过、可退出、普通用户无法成为 admin、重启后仍正常。</li>
+          </ul>
+        </div>
+      </details>
+
+      <div class="copyright">
+        <span>© <span id="copyright-year">2026</span> Paddi. All rights reserved.</span>
+        <span>KAI Unified Login</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const discoveryUrl = 'https://id.kai.com/realms/kai/.well-known/openid-configuration';
+
+    function value(id) {
+      return document.getElementById(id).value.trim();
+    }
+
+    function shellQuote(input) {
+      return "'" + String(input).replaceAll("'", "'\"'\"'") + "'";
+    }
+
+    function shellArg(input) {
+      const text = String(input);
+      return /^[a-zA-Z0-9._:/@-]+$/.test(text) ? text : shellQuote(text);
+    }
+
+    function remoteCommand(ssh, command) {
+      return `ssh ${shellArg(ssh || 'ubuntu@SERVER_IP')} ${shellQuote(command)}`;
+    }
+
+    function updateHand() {
+      const data = {
+        name: value('hand-name'),
+        origin: value('hand-origin').replace(/\/+$/, ''),
+        ssh: value('hand-ssh'),
+        client: value('hand-client'),
+        stack: value('hand-stack'),
+        upstream: value('hand-upstream').replace(/\/+$/, ''),
+        kit: value('hand-kit').replace(/\/+$/, ''),
+        port: value('hand-port')
+      };
+
+      const deployCommand = data.kit && data.upstream && /^\d+$/.test(data.port)
+        ? remoteCommand(data.ssh, `cd ${shellArg(data.kit)} && ./bin/kai-site add ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.upstream)} ${shellArg(data.port)}`)
+        : data.kit
+          ? '请先从 Nginx、Docker 与监听端口中检测原应用内部地址和空闲网关端口，再运行 kai-site add。'
+          : '目标站不在 KAI 控制面同一服务器：不要假设存在 /data/paddi 目录，也不要直接运行 kai-site add。先报告需要由 KAI 管理员在中央服务器创建独立 Client，再在目标服务器部署运行时网关。';
+
+      document.getElementById('hand-prompt').textContent = `请直接把这个手搓站接入 KAI 统一登录，并在目标服务器完成检查、备份、部署、验证和安全收口。
+
+站点名称：${data.name}
+公网地址：${data.origin}
+SSH：${data.ssh}
+Client ID：${data.client}
+技术栈：${data.stack || '未知，请检测'}
+原应用内部地址：${data.upstream || '未知，请检测'}
+KAI Login Kit：${data.kit || '未填写；目标站可能在其他服务器，禁止照抄 /data/paddi 路径'}
+网关端口：${data.port || '自动选择'}
+
+目标：
+- 新访客可在 id.kai.com 自助注册 KAI 账号、创建 Passkey，登录后回到原站。
+- 所有已认证 KAI 用户默认是普通 user；admin 只能由管理员另行授予。
+- 原应用不保存 KAI 密码，只信任网关注入的 X-KAI-* 身份头；永久用户主键使用 OIDC iss + sub。
+
+请执行：
+1. SSH 到服务器，只读检查真实部署、Nginx/ALB、容器、监听端口和健康检查；输入与服务器冲突时以服务器为准。
+2. 修改前备份相关配置，不影响同机其他站点。
+3. ${deployCommand}
+4. 让该域名的网页流量全部经过登录网关，原应用只允许内部访问；覆盖客户端伪造的 X-KAI-* 头。
+5. 实测健康检查、新用户注册与 Passkey、登录回跳、/api/me、普通用户不能成为 admin、退出、重启和公网无绕过。
+
+安全要求：
+- 不在聊天、网页或日志中打印 Client Secret、密码、Cookie 或完整 Token。
+- 每站独立 Client、精确回调地址、独立 Host-only Cookie，不共享 .kai.com Cookie。
+- 完成后只返回：实际改动、验证结果、回滚方法、仍需人工完成的事项。`;
+    }
+
+    function updateNewApi() {
+      const data = {
+        name: value('newapi-name'),
+        origin: value('newapi-origin').replace(/\/+$/, ''),
+        ssh: value('newapi-ssh'),
+        client: value('newapi-client'),
+        service: value('newapi-service'),
+        kit: value('newapi-kit').replace(/\/+$/, ''),
+        callback: value('newapi-callback') || '/api/oauth/oidc',
+        admin: value('newapi-admin')
+      };
+
+      const command = data.kit
+        ? remoteCommand(
+            data.ssh,
+            `cd ${shellArg(data.kit)} && ./bin/kai-site native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}`
+          )
+        : '目标站不在 KAI 控制面同一服务器：不要假设存在 /data/paddi 目录。先由 KAI 管理员在中央服务器创建原生 OIDC Client，再通过安全渠道把配置交给目标站管理员。';
+
+      document.getElementById('newapi-prompt').textContent = `请直接把这个 New API 站接入 KAI 统一登录，并在目标服务器完成检查、备份、部署、验证和安全收口。
+
+站点名称：${data.name}
+公网地址：${data.origin}
+SSH：${data.ssh}
+Client ID：${data.client}
+容器或服务名：${data.service || '未知，请检测'}
+KAI Login Kit：${data.kit || '未填写；禁止照抄 /data/paddi 路径'}
+OIDC 回调路径：${data.callback}
+后台设置页：${data.admin || '未知，请检测真实入口'}
+KAI Discovery：${discoveryUrl}
+
+目标：
+- 使用 New API 自带的自定义 OAuth/OIDC；KAI 负责认证，New API 继续管理用户、Root、额度、分组、角色和 API Token。
+- 新 KAI 用户首次进入时自动创建普通用户，不得自动获得 Root 或 admin。
+
+请执行：
+1. SSH 到服务器，只读检查真实版本/分支、容器或 Compose、/api/status、数据库、现有登录方式和后台路径。
+2. 修改前备份数据库与配置，确认 Root 恢复登录可用，不改用户额度、Token、分组或角色。
+3. 创建独立 OIDC Client，核心命令：${command}
+4. 从服务器权限受限的 oidc.env 读取 Secret，在 New API 后台配置 Discovery、Client ID 和回调 ${data.origin}${data.callback}。
+5. 开启 OIDC 登录和新用户注册；关闭公开密码注册，但保留离线 Root 恢复方案。
+6. 验证全新用户注册 Passkey 并回调、普通用户权限、退出、Root 恢复、重启以及现有 API Token 调用 /v1/models 不受影响。
+
+安全要求：
+- 不要给 /v1/* 增加浏览器登录网关或 302 跳转。
+- 不打印 Client Secret、Root 密码、Cookie、数据库口令或完整 Token。
+- 若版本不支持自定义 OIDC，停止写库，报告差异并给出最小升级方案。
+- 完成后只返回：真实版本与路径、实际改动、验证结果、回滚方法、仍需人工完成的事项。`;
+    }
+
+    function chooseRoute(route, shouldScroll = true) {
+      document.querySelectorAll('.route-card').forEach(card => {
+        card.setAttribute('aria-pressed', String(card.dataset.route === route));
+      });
+      document.getElementById('panel-hand').hidden = route !== 'hand';
+      document.getElementById('panel-newapi').hidden = route !== 'newapi';
+      const workspace = document.getElementById('workspace');
+      workspace.hidden = false;
+      history.replaceState(null, '', `#${route}`);
+      if (shouldScroll) workspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    document.querySelectorAll('.route-card').forEach(card => {
+      card.addEventListener('click', () => chooseRoute(card.dataset.route));
+    });
+
+    document.querySelectorAll('.change-type').forEach(button => {
+      button.addEventListener('click', () => {
+        document.getElementById('start').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+
+    document.querySelectorAll('.help').forEach(button => {
+      button.addEventListener('click', () => {
+        const help = document.getElementById(button.getAttribute('aria-controls'));
+        const willOpen = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(willOpen));
+        help.hidden = !willOpen;
+      });
+    });
+
+    document.querySelectorAll('[data-open-detail]').forEach(link => {
+      link.addEventListener('click', () => {
+        document.getElementById(link.dataset.openDetail).open = true;
+      });
+    });
+
+    document.querySelectorAll('[data-copy]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const output = document.getElementById(button.dataset.copy);
+        const original = button.textContent;
+        try {
+          await navigator.clipboard.writeText(output.textContent);
+          button.textContent = '已复制，可以粘贴给 AI';
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(output);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          button.textContent = '已选中，请手动复制';
+        }
+        setTimeout(() => button.textContent = original, 1800);
+      });
+    });
+
+    ['hand-name', 'hand-origin', 'hand-ssh', 'hand-client', 'hand-stack', 'hand-upstream', 'hand-kit', 'hand-port']
+      .forEach(id => document.getElementById(id).addEventListener('input', updateHand));
+    ['newapi-name', 'newapi-origin', 'newapi-ssh', 'newapi-client', 'newapi-service', 'newapi-kit', 'newapi-callback', 'newapi-admin']
+      .forEach(id => document.getElementById(id).addEventListener('input', updateNewApi));
+
+    document.getElementById('copyright-year').textContent = new Date().getFullYear();
+    updateHand();
+    updateNewApi();
+
+    if (location.hash === '#hand' || location.hash === '#newapi') {
+      chooseRoute(location.hash.slice(1), false);
+    }
+  </script>
+</body>
+</html>
