@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  approvalCsrfMatches,
+  approvalCsrfToken,
   claimMatches,
   clientRepresentation,
   decryptJson,
@@ -22,6 +24,8 @@ const gateway = {
 test('accepts exact KAI HTTPS origins and fixed gateway callback', () => {
   assert.deepEqual(normalizeEnrollmentRequest(gateway), gateway);
   assert.throws(() => normalizeEnrollmentRequest({ ...gateway, appOrigin: 'http://supplier.kai.com' }));
+  assert.throws(() => normalizeEnrollmentRequest({ ...gateway, appOrigin: 'https://.kai.com' }));
+  assert.throws(() => normalizeEnrollmentRequest({ ...gateway, appOrigin: 'https://bad..kai.com' }));
   assert.throws(() => normalizeEnrollmentRequest({ ...gateway, appOrigin: 'https://id.kai.com' }));
   assert.throws(() => normalizeEnrollmentRequest({ ...gateway, appOrigin: 'https://supplier.kai.com/path' }));
   assert.throws(() => normalizeEnrollmentRequest({ ...gateway, callbackPath: '/evil' }));
@@ -44,7 +48,7 @@ test('claim tokens compare by hash', () => {
   assert.equal(claimMatches(hash, 'attacker'), false);
 });
 
-test('authenticated KAI users can self-approve while admin remains explicit', () => {
+test('only an explicitly assigned KAI admin is an approval actor', () => {
   const issuer = 'https://id.kai.com/realms/kai';
   const user = enrollmentActor({
     'x-kai-issuer': issuer,
@@ -69,6 +73,18 @@ test('authenticated KAI users can self-approve while admin remains explicit', ()
   }, issuer);
   assert.equal(forged.authenticated, false);
   assert.equal(forged.admin, false);
+});
+
+test('approval CSRF tokens are request-bound and authenticated', () => {
+  const key = encryptionKey(Buffer.alloc(32, 5).toString('base64'));
+  const requestId = '83f2a6e0-94e6-4cb0-9084-3a2161e8bf93';
+  const token = approvalCsrfToken(key, requestId);
+  assert.equal(approvalCsrfMatches(key, requestId, token), true);
+  assert.equal(
+    approvalCsrfMatches(key, 'f9b7d36b-4e07-4a86-9645-5282e5a8b8d9', token),
+    false,
+  );
+  assert.equal(approvalCsrfMatches(key, requestId, `${token}x`), false);
 });
 
 test('enrollment bundles are encrypted and authenticated', () => {

@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import pg from 'pg';
 import {
+  approvalCsrfMatches,
+  approvalCsrfToken,
   claimMatches,
   clientRepresentation,
   decryptJson,
@@ -23,8 +25,8 @@ const BASE_PATH = PUBLIC_ORIGIN.pathname.replace(/\/$/, '');
 const INITIAL_ACCESS_TOKEN = String(process.env.KEYCLOAK_INITIAL_ACCESS_TOKEN || '');
 const MASTER_KEY = encryptionKey(process.env.ENROLLMENT_MASTER_KEY);
 const DOWNLOAD_FILE = process.env.KAI_LOGIN_KIT_DOWNLOAD || '';
-const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.2.tar.gz';
-const REQUEST_TTL_MS = Number.parseInt(process.env.REQUEST_TTL_MS || '900000', 10);
+const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.3.tar.gz';
+const REQUEST_TTL_MS = Number.parseInt(process.env.REQUEST_TTL_MS || '7200000', 10);
 const MAX_BODY_BYTES = 24 * 1024;
 
 if (
@@ -159,10 +161,6 @@ function actor(req) {
   return enrollmentActor(req.headers, ISSUER);
 }
 
-function trustedOrigin(req) {
-  return req.headers.origin === PUBLIC_ORIGIN.origin;
-}
-
 async function registerClient(request) {
   const normalized = {
     mode: request.mode,
@@ -205,7 +203,7 @@ async function deleteRegisteredClient(clientId, registrationAccessToken) {
 function requestDetails(row) {
   return `<h1>审批站点接入</h1>
 <p>请核对域名和接入方式。审批后 Client Secret 只允许最初发起请求的目标服务器领取一次。</p>
-<p class="status">只有在你确认自己或团队控制下方域名和目标服务器时才可批准。普通 KAI 账号可以审批；此操作不会授予站点 admin 权限。</p>
+<p class="status">仅 KAI 管理员可批准。确认申请人与团队确实控制下方域名和目标服务器后再操作；审批不会授予该站点的用户 admin 权限。</p>
 <dl>
   <dt>Client ID</dt><dd><code>${html(row.client_id)}</code></dd>
   <dt>站点地址</dt><dd>${html(row.app_origin)}</dd>
@@ -302,8 +300,15 @@ async function consumeRequest(req, res, id) {
 }
 
 async function approvalPage(req, res, id) {
-  if (!actor(req).authenticated) {
-    sendJson(res, 403, { error: { code: 'KAI_LOGIN_REQUIRED', message: '请先登录 KAI 账号' } });
+  if (!actor(req).admin) {
+    sendHtml(
+      res,
+      403,
+      '等待管理员审批',
+      `<h1>等待 KAI 管理员审批</h1>
+       <p>该链接只供 KAI 管理员处理。接入申请人无需、也不能自行批准。</p>
+       <p class="status">请通知 KAI 管理员前往统一审批中心；目标服务器在批准后才能领取配置。</p>`,
+    );
     return;
   }
   const row = await loadRequest(id);
@@ -314,6 +319,7 @@ async function approvalPage(req, res, id) {
   const expired = new Date(row.expires_at).getTime() <= Date.now();
   const actions = row.status === 'pending' && !expired
     ? `<form method="post" action="${path(`/approve/${id}`)}">
+        <input type="hidden" name="csrf" value="${approvalCsrfToken(MASTER_KEY, id)}">
         <div class="actions">
           <button name="action" value="approve">确认并创建 Client</button>
           <button class="danger" name="action" value="reject">拒绝</button>
@@ -325,11 +331,25 @@ async function approvalPage(req, res, id) {
 
 async function approveRequest(req, res, id) {
   const approvalActor = actor(req);
-  if (!approvalActor.authenticated || !trustedOrigin(req)) {
-    sendJson(res, 403, { error: { code: 'APPROVAL_FORBIDDEN', message: '审批请求来源或权限无效' } });
+  if (!approvalActor.admin) {
+    sendHtml(
+      res,
+      403,
+      '无审批权限',
+      '<h1>无审批权限</h1><p>只有 KAI 管理员可以审批站点接入。</p>',
+    );
     return;
   }
   const body = await readForm(req);
+  if (!approvalCsrfMatches(MASTER_KEY, id, body.get('csrf'))) {
+    sendHtml(
+      res,
+      403,
+      '审批页面已失效',
+      '<h1>审批页面已失效</h1><p>请返回统一审批中心，重新打开该申请后再操作。</p>',
+    );
+    return;
+  }
   const action = body.get('action');
   if (action === 'reject') {
     await pool.query(
@@ -410,15 +430,17 @@ async function dashboard(req, res) {
     return;
   }
   const result = await pool.query(
-    `SELECT id,client_id,app_origin,mode,status,expires_at
-     FROM enrollment_requests ORDER BY created_at DESC LIMIT 30`,
+    `SELECT id,client_id,app_origin,mode,status,expires_at,created_at
+     FROM enrollment_requests
+     ORDER BY CASE WHEN status='pending' AND expires_at>now() THEN 0 ELSE 1 END, created_at DESC
+     LIMIT 30`,
   );
   const rows = result.rows.map(row => `<li>
     <a href="${path(`/approve/${row.id}`)}">${html(row.client_id)} · ${html(row.app_origin)}</a>
-    <span> ${html(row.mode)} / ${html(row.status)}</span>
+    <span> ${html(row.mode)} / ${html(row.status)} / ${html(new Date(row.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }))}</span>
   </li>`).join('');
-  sendHtml(res, 200, '站点接入中心', `<h1>KAI 站点接入中心</h1>
-    <p>审批其他服务器发起的一次性接入请求。普通 KAI 用户无权进入。</p>
+  sendHtml(res, 200, '管理员审批中心', `<h1>KAI 管理员审批中心</h1>
+    <p>统一审批各服务器发起的一次性接入请求。普通 KAI 用户无权进入。</p>
     <ul>${rows || '<li>暂无请求</li>'}</ul>`);
 }
 

@@ -2,12 +2,14 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
 
 const CLIENT_ID = /^[a-z0-9][a-z0-9-]{1,50}$/;
 const CALLBACK_PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,199}$/;
+const KAI_SITE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+kai\.com$/;
 
 export function normalizeEnrollmentRequest(input) {
   const mode = String(input?.mode || '');
@@ -26,7 +28,7 @@ export function normalizeEnrollmentRequest(input) {
   }
   if (
     origin.protocol !== 'https:'
-    || !origin.hostname.endsWith('.kai.com')
+    || !KAI_SITE_HOST.test(origin.hostname)
     || origin.hostname === 'id.kai.com'
     || origin.port
     || origin.pathname !== '/'
@@ -116,6 +118,18 @@ export function claimMatches(expectedHex, token) {
   const expected = Buffer.from(String(expectedHex || ''), 'hex');
   const actual = Buffer.from(hashClaimToken(token), 'hex');
   return expected.length === 32 && actual.length === 32 && timingSafeEqual(expected, actual);
+}
+
+export function approvalCsrfToken(key, requestId) {
+  return createHmac('sha256', key)
+    .update(`kai-enroll:approval:${String(requestId || '')}`)
+    .digest('base64url');
+}
+
+export function approvalCsrfMatches(key, requestId, token) {
+  const expected = Buffer.from(approvalCsrfToken(key, requestId));
+  const actual = Buffer.from(String(token || ''));
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
 export function encryptionKey(base64) {

@@ -104,7 +104,7 @@ PY
 
   printf 'REQUEST_ID=%s\n' "$request_id"
   printf 'APPROVAL_URL=%s\n' "$approval_url"
-  printf '请由确认控制该站点的 KAI 用户打开链接审批（普通账号即可，无需 admin）。\n'
+  printf '申请已提交。APPROVAL_URL 仅供 KAI 管理员处理；接入申请人不能自行审批。\n'
   printf '审批后继续运行：kai-enroll complete %s %s%s\n' \
     "$mode" "$request_id" \
     "$([[ "$mode" == gateway ]] && printf ' <upstream-origin> <gateway-port>' || true)"
@@ -145,7 +145,7 @@ PY
     -X POST "$BROKER_URL/bootstrap/requests/$request_id/consume")
   unset claim_token
   if [[ "$status" == 202 ]]; then
-    die "该请求尚未审批，请先打开 APPROVAL_URL"
+    die "该请求尚未审批，请等待 KAI 管理员在统一审批中心处理"
   fi
   [[ "$status" == 200 ]] || die "领取一次性配置失败（HTTP $status）"
   install -m 600 "$response" "$bundle"

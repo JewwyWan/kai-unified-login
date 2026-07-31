@@ -30,7 +30,7 @@ docker image inspect kai-login-gateway:1.3.0 >/dev/null 2>&1 \
 
 cd "$SERVICE_DIR"
 install -d -m 0755 downloads
-[[ -f downloads/kai-login-kit-v1.3.2.tar.gz ]] \
+  [[ -f downloads/kai-login-kit-v1.3.3.tar.gz ]] \
   || die "缺少 Login Kit 下载包"
 
 if [[ ! -f secrets.env ]]; then

@@ -327,6 +327,18 @@
       box-shadow: 0 0 0 3px rgba(11, 107, 79, .1);
     }
 
+    input[aria-invalid="true"] {
+      border-color: #b54736;
+      box-shadow: 0 0 0 3px rgba(181, 71, 54, .09);
+    }
+
+    .field-error {
+      margin: 0;
+      color: #9b3829;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
     .advanced {
       margin-top: 14px;
       border: 1px solid var(--line);
@@ -345,6 +357,27 @@
     .advanced .fields {
       padding: 2px 14px 14px;
     }
+
+    .form-readiness {
+      display: grid;
+      gap: 3px;
+      margin-top: 16px;
+      padding: 13px 14px;
+      color: #695634;
+      background: #fff8e7;
+      border: 1px solid #ead8ad;
+      border-radius: 12px;
+      font-size: 13px;
+    }
+
+    .form-readiness strong { color: #4d4027; }
+    .form-readiness.ready {
+      color: var(--green-deep);
+      background: var(--green-soft);
+      border-color: #b9ddcd;
+    }
+    .form-readiness.ready strong { color: var(--green-deep); }
+    .generated-output[hidden] { display: none; }
 
     .output-heading {
       margin: 24px 0 9px;
@@ -543,7 +576,7 @@
           <div class="panel-head">
             <div>
               <h2 tabindex="-1">手搓站</h2>
-              <p>不知道的内容可以留空，AI 会先检查服务器。</p>
+              <p>三项必填；高级信息可留空，填写越完整越容易一次部署成功。</p>
             </div>
             <button class="change-type" type="button">重新选择</button>
           </div>
@@ -552,17 +585,20 @@
             <div class="field">
               <div class="field-title"><label for="hand-name">站点名称</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-name">?</button></div>
               <p class="help-text" id="help-hand-name" hidden>方便 AI 识别，可以写中文，例如“供应商平台”。</p>
-              <input id="hand-name" value="我的站点" autocomplete="off">
+              <input id="hand-name" value="" placeholder="例如：供应商平台" required maxlength="80" autocomplete="off" aria-describedby="help-hand-name error-hand-name">
+              <p class="field-error" id="error-hand-name" hidden></p>
             </div>
             <div class="field">
               <div class="field-title"><label for="hand-origin">站点公网地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-origin">?</button></div>
               <p class="help-text" id="help-hand-origin" hidden>用户打开的网站地址，只填协议和域名，例如 https://demo.kai.com。</p>
-              <input id="hand-origin" value="https://my-site.kai.com" inputmode="url" autocomplete="off">
+              <input id="hand-origin" value="" placeholder="https://demo.kai.com" required inputmode="url" autocomplete="url" aria-describedby="help-hand-origin error-hand-origin">
+              <p class="field-error" id="error-hand-origin" hidden></p>
             </div>
             <div class="field field-wide">
               <div class="field-title"><label for="hand-ssh">SSH 地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-ssh">?</button></div>
               <p class="help-text" id="help-hand-ssh" hidden>能登录网站服务器的“用户名@IP或域名”，例如 ubuntu@95.40.25.1。</p>
-              <input id="hand-ssh" value="ubuntu@SERVER_IP" autocomplete="off">
+              <input id="hand-ssh" value="" placeholder="ubuntu@服务器IP" required spellcheck="false" autocomplete="off" aria-describedby="help-hand-ssh error-hand-ssh">
+              <p class="field-error" id="error-hand-ssh" hidden></p>
             </div>
           </div>
 
@@ -592,23 +628,29 @@
             </div>
           </details>
 
-          <div class="output-heading">
-            <span>生成的 AI 提示词</span>
-            <button class="help" type="button" aria-expanded="false" aria-controls="help-hand-output">?</button>
+          <div class="form-readiness" id="hand-readiness" role="status" aria-live="polite">
+            <strong id="hand-readiness-title">还差 3 项必填信息</strong>
+            <span id="hand-readiness-detail">请填写站点名称、公网地址和 SSH 地址。</span>
           </div>
-          <p class="help-text" id="help-hand-output" hidden>把结果完整复制给能 SSH 到服务器的 AI。它会先检查、再接入、最后验证；不要把服务器密码或 Secret 粘进提示词。</p>
-          <div class="promptbox">
-            <code id="hand-prompt"></code>
-            <button class="copy-main" type="button" data-copy="hand-prompt">复制 AI 提示词</button>
+          <div class="generated-output" id="hand-output" hidden>
+            <div class="output-heading">
+              <span>生成的 AI 提示词</span>
+              <button class="help" type="button" aria-expanded="false" aria-controls="help-hand-output">?</button>
+            </div>
+            <p class="help-text" id="help-hand-output" hidden>把结果完整复制给能 SSH 到服务器的 AI。它会先检查、再接入、最后验证；不要把服务器密码或 Secret 粘进提示词。</p>
+            <div class="promptbox">
+              <code id="hand-prompt"></code>
+              <button class="copy-main" type="button" data-copy="hand-prompt">复制 AI 提示词</button>
+            </div>
+            <p class="done-note">复制后粘贴给 AI，剩下的交给它完成。</p>
           </div>
-          <p class="done-note">复制后粘贴给 AI，剩下的交给它完成。</p>
         </article>
 
         <article class="card panel route-panel" id="panel-newapi" hidden>
           <div class="panel-head">
             <div>
               <h2 tabindex="-1">New API 站</h2>
-              <p>保留原有用户、额度、角色和 API Token。</p>
+              <p>三项必填；高级信息越完整，AI 越容易一次完成接入。</p>
             </div>
             <button class="change-type" type="button">重新选择</button>
           </div>
@@ -617,17 +659,20 @@
             <div class="field">
               <div class="field-title"><label for="newapi-name">站点名称</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-name">?</button></div>
               <p class="help-text" id="help-newapi-name" hidden>方便 AI 识别，例如“模型零售站”。</p>
-              <input id="newapi-name" value="我的 New API" autocomplete="off">
+              <input id="newapi-name" value="" placeholder="例如：模型零售站" required maxlength="80" autocomplete="off" aria-describedby="help-newapi-name error-newapi-name">
+              <p class="field-error" id="error-newapi-name" hidden></p>
             </div>
             <div class="field">
               <div class="field-title"><label for="newapi-origin">站点公网地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-origin">?</button></div>
               <p class="help-text" id="help-newapi-origin" hidden>用户打开的 HTTPS 地址，只填协议和域名，不加 /console 等路径。</p>
-              <input id="newapi-origin" value="https://api-site.kai.com" inputmode="url" autocomplete="off">
+              <input id="newapi-origin" value="" placeholder="https://demo.kai.com" required inputmode="url" autocomplete="url" aria-describedby="help-newapi-origin error-newapi-origin">
+              <p class="field-error" id="error-newapi-origin" hidden></p>
             </div>
             <div class="field field-wide">
               <div class="field-title"><label for="newapi-ssh">SSH 地址</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-ssh">?</button></div>
               <p class="help-text" id="help-newapi-ssh" hidden>能登录 New API 所在服务器的“用户名@IP或域名”。</p>
-              <input id="newapi-ssh" value="ubuntu@SERVER_IP" autocomplete="off">
+              <input id="newapi-ssh" value="" placeholder="ubuntu@服务器IP" required spellcheck="false" autocomplete="off" aria-describedby="help-newapi-ssh error-newapi-ssh">
+              <p class="field-error" id="error-newapi-ssh" hidden></p>
             </div>
           </div>
 
@@ -657,16 +702,22 @@
             </div>
           </details>
 
-          <div class="output-heading">
-            <span>生成的 AI 提示词</span>
-            <button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-output">?</button>
+          <div class="form-readiness" id="newapi-readiness" role="status" aria-live="polite">
+            <strong id="newapi-readiness-title">还差 3 项必填信息</strong>
+            <span id="newapi-readiness-detail">请填写站点名称、公网地址和 SSH 地址。</span>
           </div>
-          <p class="help-text" id="help-newapi-output" hidden>把结果完整复制给能 SSH 到服务器的 AI。它会检查 New API 版本、备份数据、配置 OIDC 并验证；不要把 Root 密码或 Secret 粘进提示词。</p>
-          <div class="promptbox">
-            <code id="newapi-prompt"></code>
-            <button class="copy-main" type="button" data-copy="newapi-prompt">复制 AI 提示词</button>
+          <div class="generated-output" id="newapi-output" hidden>
+            <div class="output-heading">
+              <span>生成的 AI 提示词</span>
+              <button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-output">?</button>
+            </div>
+            <p class="help-text" id="help-newapi-output" hidden>把结果完整复制给能 SSH 到服务器的 AI。它会检查 New API 版本、备份数据、配置 OIDC 并验证；不要把 Root 密码或 Secret 粘进提示词。</p>
+            <div class="promptbox">
+              <code id="newapi-prompt"></code>
+              <button class="copy-main" type="button" data-copy="newapi-prompt">复制 AI 提示词</button>
+            </div>
+            <p class="done-note">复制后粘贴给 AI，剩下的交给它完成。</p>
           </div>
-          <p class="done-note">复制后粘贴给 AI，剩下的交给它完成。</p>
         </article>
       </div>
     </section>
@@ -675,6 +726,7 @@
   <footer>
     <div class="shell footer-inner">
       <div class="footer-links">
+        <a id="approval-center" href="https://id.kai.com/kai-enroll/" target="_blank" rel="noreferrer">管理员审批中心</a>
         <a href="#manual-guide" data-open-detail="manual-guide">需要自己操作？</a>
         <a href="#access-rules" data-open-detail="access-rules">查看接入底线</a>
         <a href="https://id.kai.com/realms/kai/.well-known/openid-configuration" target="_blank" rel="noreferrer">KAI Discovery</a>
@@ -687,14 +739,14 @@
             <strong>手搓站</strong>
             <ol>
               <li>在目标服务器安装 Login Kit，运行 <code>kai-enroll request gateway</code>。</li>
-              <li>站点维护者用普通 KAI 账号审批；目标机再运行 <code>kai-enroll complete gateway</code>。</li>
+              <li>等待 KAI 管理员在统一审批中心批准；目标机再运行 <code>kai-enroll complete gateway</code>。</li>
               <li>让 Nginx 转到本机登录网关，验证注册、退出与公网无绕过。</li>
             </ol>
           </div>
           <div class="manual-box">
             <strong>New API 站</strong>
             <ol>
-              <li>备份数据库，运行 <code>kai-enroll request native</code> 并由站点维护者审批。</li>
+              <li>备份数据库，运行 <code>kai-enroll request native</code> 并等待 KAI 管理员审批。</li>
               <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
               <li>打开 OIDC 登录和新用户注册，验证普通用户与旧 Token。</li>
             </ol>
@@ -724,8 +776,8 @@
 
   <script>
     const discoveryUrl = 'https://id.kai.com/realms/kai/.well-known/openid-configuration';
-    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.2.tar.gz';
-    const kitSha256 = 'bf2107b3a0914aa3fcdaf7fb578a600e42a1a6c4f52c88969c58477219596a23';
+    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.3.tar.gz';
+    const kitSha256 = 'a1f70d56a013435c201f4bd7cd459310b89651daafae94f571e698cf63657213';
     const installKitCommand = `sudo bash -lc 'set -euo pipefail; archive=$(mktemp); trap "rm -f -- $archive" EXIT; curl --fail --silent --show-error --location ${kitUrl} -o "$archive"; echo "${kitSha256}  $archive" | sha256sum -c -; install -d -m 0755 /opt/kai-login-kit; tar -xzf "$archive" --strip-components=1 -C /opt/kai-login-kit; chmod 0755 /opt/kai-login-kit/bin/kai-site /opt/kai-login-kit/bin/kai-enroll'`;
 
     function value(id) {
@@ -758,8 +810,100 @@
       }
     }
 
+    function publicOriginError(input) {
+      if (!input) return '';
+      let url;
+      try {
+        url = new URL(input);
+      } catch {
+        return '请输入完整地址，例如 https://demo.kai.com';
+      }
+      if (
+        url.protocol !== 'https:'
+        || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+kai\.com$/i.test(url.hostname)
+        || url.hostname === 'kai.com'
+        || url.hostname === 'id.kai.com'
+        || url.hostname === 'log.kai.com'
+        || url.port
+        || (url.pathname !== '/' && url.pathname !== '')
+        || url.search
+        || url.hash
+        || url.username
+        || url.password
+      ) {
+        return '只填纯 https://*.kai.com 地址，不加端口、路径或参数';
+      }
+      return '';
+    }
+
+    function sshError(input) {
+      if (!input) return '';
+      if (
+        /SERVER_IP|服务器IP/i.test(input)
+        || !/^[a-z_][a-z0-9._-]*@(?:[a-z0-9.-]+|\[[0-9a-f:]+\])$/i.test(input)
+      ) {
+        return '请填写真实的“用户名@服务器IP或域名”';
+      }
+      return '';
+    }
+
+    function setFieldError(id, message) {
+      const input = document.getElementById(id);
+      const error = document.getElementById(`error-${id}`);
+      const show = Boolean(input.value.trim() && message);
+      input.setAttribute('aria-invalid', String(show));
+      error.textContent = show ? message : '';
+      error.hidden = !show;
+    }
+
+    function requiredState(prefix) {
+      const name = value(`${prefix}-name`);
+      const origin = value(`${prefix}-origin`).replace(/\/+$/, '');
+      const ssh = value(`${prefix}-ssh`);
+      const originIssue = publicOriginError(origin);
+      const sshIssue = sshError(ssh);
+      setFieldError(`${prefix}-name`, name ? '' : '请填写站点名称');
+      setFieldError(`${prefix}-origin`, originIssue);
+      setFieldError(`${prefix}-ssh`, sshIssue);
+
+      const missing = [];
+      if (!name) missing.push('站点名称');
+      if (!origin) missing.push('公网地址');
+      if (!ssh) missing.push('SSH 地址');
+      const invalid = [];
+      if (origin && originIssue) invalid.push('公网地址');
+      if (ssh && sshIssue) invalid.push('SSH 地址');
+      return { valid: missing.length === 0 && invalid.length === 0, missing, invalid };
+    }
+
+    function renderReadiness(prefix, state) {
+      const box = document.getElementById(`${prefix}-readiness`);
+      const title = document.getElementById(`${prefix}-readiness-title`);
+      const detail = document.getElementById(`${prefix}-readiness-detail`);
+      const output = document.getElementById(`${prefix}-output`);
+      box.classList.toggle('ready', state.valid);
+      output.hidden = !state.valid;
+      if (state.valid) {
+        title.textContent = '必填信息已完成，可以复制使用';
+        detail.textContent = '建议再补充高级信息；填写越完整，AI 越容易一次部署成功。';
+        return;
+      }
+      const count = state.missing.length + state.invalid.length;
+      title.textContent = `还需完成 ${count} 项必填信息`;
+      const messages = [];
+      if (state.missing.length) messages.push(`请填写：${state.missing.join('、')}`);
+      if (state.invalid.length) messages.push(`请修正：${state.invalid.join('、')}`);
+      detail.textContent = `${messages.join('；')}。填写完成后才会生成可复制的提示词。`;
+    }
+
     function updateHand() {
       const origin = value('hand-origin').replace(/\/+$/, '');
+      const state = requiredState('hand');
+      renderReadiness('hand', state);
+      if (!state.valid) {
+        document.getElementById('hand-prompt').textContent = '';
+        return;
+      }
       const data = {
         name: value('hand-name'),
         origin,
@@ -790,7 +934,7 @@ Client ID：${data.client}
 2. 修改前备份相关配置，不影响同机其他站点。
 3. 在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
 4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request gateway ${shellArg(data.client)} ${shellArg(data.origin)}
-5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停。由确认控制本站的维护者使用任意已登录 KAI 账号审批即可，无需 admin；我确认“已批准”后再继续。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
+5. 记录命令输出中的 REQUEST_ID，并告诉我“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。不要让我自行打开或批准 APPROVAL_URL；所有申请由 KAI 管理员在统一审批中心处理。不要读取或输出 /var/lib/kai-login/enrollment-state；申请 2 小时失效，失效就重新 request。
 6. 我确认“已批准”后，从先前输出取 REQUEST_ID，检测真实原应用内部地址和空闲网关端口，再执行：sudo /opt/kai-login-kit/bin/kai-enroll complete gateway <REQUEST_ID> <原应用内部地址> <网关端口>
 7. 使用生成的 Nginx 模板，让该域名的网页流量全部经过登录网关；原应用只允许内部访问，并覆盖客户端伪造的 X-KAI-* 头。
 8. 实测健康检查、新用户注册与 Passkey、登录回跳、/api/me、普通用户不能成为 admin、退出、重启和公网无绕过。
@@ -804,6 +948,12 @@ Client ID：${data.client}
 
     function updateNewApi() {
       const origin = value('newapi-origin').replace(/\/+$/, '');
+      const state = requiredState('newapi');
+      renderReadiness('newapi', state);
+      if (!state.valid) {
+        document.getElementById('newapi-prompt').textContent = '';
+        return;
+      }
       const data = {
         name: value('newapi-name'),
         origin,
@@ -834,7 +984,7 @@ KAI Discovery：${discoveryUrl}
 2. 修改前备份数据库与配置，确认 Root 恢复登录可用，不改用户额度、Token、分组或角色。
 3. 先从该实例源码、路由或官方配置核对真实 OIDC 回调路径；不要只凭默认值猜测。确认后在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
 4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}
-5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停。由确认控制本站的维护者使用任意已登录 KAI 账号审批即可，无需 admin；我确认“已批准”后再继续。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
+5. 记录命令输出中的 REQUEST_ID，并告诉我“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。不要让我自行打开或批准 APPROVAL_URL；所有申请由 KAI 管理员在统一审批中心处理。不要读取或输出 /var/lib/kai-login/enrollment-state；申请 2 小时失效，失效就重新 request。
 6. 我确认“已批准”后，从先前输出取 REQUEST_ID，执行：sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>
 7. 只在目标服务器内读取权限为 0600 的 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env，把 Discovery、Client ID、Secret 和回调配置到 New API；禁止把 Secret 回显到聊天或日志。
 8. 开启 OIDC 登录和新用户注册。KAI 验证成功前不要删除原登录代码；验证后可隐藏公开密码入口，但必须保留受保护的 Root 恢复方案。
@@ -901,6 +1051,7 @@ KAI Discovery：${discoveryUrl}
     document.querySelectorAll('[data-copy]').forEach(button => {
       button.addEventListener('click', async () => {
         const output = document.getElementById(button.dataset.copy);
+        if (!output.textContent.trim() || button.closest('.generated-output')?.hidden) return;
         const original = button.textContent;
         try {
           await navigator.clipboard.writeText(output.textContent);

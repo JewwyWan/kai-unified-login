@@ -21,3 +21,4 @@ runtime.env
 .vscode/
 preview-*.png
 
+.release-*/
