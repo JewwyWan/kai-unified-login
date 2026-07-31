@@ -7,6 +7,7 @@ import {
   claimMatches,
   clientRepresentation,
   decryptJson,
+  enrollmentActor,
   encryptJson,
   encryptionKey,
   html,
@@ -22,7 +23,7 @@ const BASE_PATH = PUBLIC_ORIGIN.pathname.replace(/\/$/, '');
 const INITIAL_ACCESS_TOKEN = String(process.env.KEYCLOAK_INITIAL_ACCESS_TOKEN || '');
 const MASTER_KEY = encryptionKey(process.env.ENROLLMENT_MASTER_KEY);
 const DOWNLOAD_FILE = process.env.KAI_LOGIN_KIT_DOWNLOAD || '';
-const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.0.tar.gz';
+const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.2.tar.gz';
 const REQUEST_TTL_MS = Number.parseInt(process.env.REQUEST_TTL_MS || '900000', 10);
 const MAX_BODY_BYTES = 24 * 1024;
 
@@ -154,11 +155,8 @@ function rateAllowed(req) {
   return current.count <= 12;
 }
 
-function isApprover(req) {
-  const roles = String(req.headers['x-kai-roles'] || '').split(',').map(value => value.trim());
-  return req.headers['x-kai-issuer'] === ISSUER
-    && Boolean(req.headers['x-kai-subject'])
-    && roles.includes('admin');
+function actor(req) {
+  return enrollmentActor(req.headers, ISSUER);
 }
 
 function trustedOrigin(req) {
@@ -207,6 +205,7 @@ async function deleteRegisteredClient(clientId, registrationAccessToken) {
 function requestDetails(row) {
   return `<h1>审批站点接入</h1>
 <p>请核对域名和接入方式。审批后 Client Secret 只允许最初发起请求的目标服务器领取一次。</p>
+<p class="status">只有在你确认自己或团队控制下方域名和目标服务器时才可批准。普通 KAI 账号可以审批；此操作不会授予站点 admin 权限。</p>
 <dl>
   <dt>Client ID</dt><dd><code>${html(row.client_id)}</code></dd>
   <dt>站点地址</dt><dd>${html(row.app_origin)}</dd>
@@ -303,8 +302,8 @@ async function consumeRequest(req, res, id) {
 }
 
 async function approvalPage(req, res, id) {
-  if (!isApprover(req)) {
-    sendJson(res, 403, { error: { code: 'APPROVER_REQUIRED', message: '需要站点接入审批权限' } });
+  if (!actor(req).authenticated) {
+    sendJson(res, 403, { error: { code: 'KAI_LOGIN_REQUIRED', message: '请先登录 KAI 账号' } });
     return;
   }
   const row = await loadRequest(id);
@@ -325,7 +324,8 @@ async function approvalPage(req, res, id) {
 }
 
 async function approveRequest(req, res, id) {
-  if (!isApprover(req) || !trustedOrigin(req)) {
+  const approvalActor = actor(req);
+  if (!approvalActor.authenticated || !trustedOrigin(req)) {
     sendJson(res, 403, { error: { code: 'APPROVAL_FORBIDDEN', message: '审批请求来源或权限无效' } });
     return;
   }
@@ -377,7 +377,7 @@ async function approveRequest(req, res, id) {
         id,
         encryptJson(bundle, MASTER_KEY),
         encryptJson({ token: registration.registrationAccessToken }, MASTER_KEY),
-        `${req.headers['x-kai-issuer']}|${req.headers['x-kai-subject']}`,
+        `${approvalActor.issuer}|${approvalActor.subject}`,
       ],
     );
     sendHtml(
@@ -405,8 +405,8 @@ async function approveRequest(req, res, id) {
 }
 
 async function dashboard(req, res) {
-  if (!isApprover(req)) {
-    sendJson(res, 403, { error: { code: 'APPROVER_REQUIRED', message: '需要站点接入审批权限' } });
+  if (!actor(req).admin) {
+    sendJson(res, 403, { error: { code: 'ADMIN_REQUIRED', message: '全局接入列表仅限管理员' } });
     return;
   }
   const result = await pool.query(

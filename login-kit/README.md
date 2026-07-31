@@ -50,7 +50,7 @@ client-id
 sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll request gateway supplier https://supplier.kai.com
 ```
 
-命令只输出不含 Secret 的 `APPROVAL_URL`。有站点接入权限的管理员使用 KAI Passkey 打开并审批后，在目标服务器继续：
+命令只输出不含 Secret 的 `APPROVAL_URL`。确认控制该域名和目标服务器的站点维护者使用普通 KAI 账号打开并审批即可，无需 `admin`；全局接入列表仍仅管理员可见。审批后在目标服务器继续：
 
 ```bash
 sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3100 8091

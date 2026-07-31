@@ -1,0 +1,4 @@
+* text=auto
+*.sh text eol=lf
+login-kit/bin/* text eol=lf
+enrollment-service/*.sh text eol=lf

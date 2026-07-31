@@ -24,7 +24,7 @@ services:
 
   broker:
     build: .
-    image: kai-enrollment-service:1.0.0
+    image: kai-enrollment-service:1.0.1
     restart: unless-stopped
     env_file:
       - secrets.env
@@ -37,8 +37,8 @@ services:
       DB_PORT: 5432
       DB_NAME: kai_enroll
       DB_USER: kai_enroll
-      KAI_LOGIN_KIT_DOWNLOAD: /downloads/kai-login-kit-v1.3.0.tar.gz
-      KAI_LOGIN_KIT_NAME: kai-login-kit-v1.3.0.tar.gz
+      KAI_LOGIN_KIT_DOWNLOAD: /downloads/kai-login-kit-v1.3.2.tar.gz
+      KAI_LOGIN_KIT_NAME: kai-login-kit-v1.3.2.tar.gz
       REQUEST_TTL_MS: 900000
     volumes:
       - ./downloads:/downloads:ro

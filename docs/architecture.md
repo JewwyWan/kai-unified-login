@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   Owner["站点维护者 / AI"] -->|"request + 领取摘要"| Broker["中央 Enrollment Service"]
-  Admin["KAI 管理员 Passkey"] -->|"审批"| Gateway["kai-enroll 管理网关"]
+  OwnerUser["站点维护者 KAI 账号"] -->|"审批单个链接"| Gateway["kai-enroll 登录网关"]
   Gateway --> Broker
   Broker -->|"受限 Initial Access Token"| Keycloak["KAI Keycloak"]
   Broker -->|"一次性加密 Client 配置"| Owner
@@ -17,7 +17,7 @@ flowchart LR
 
 1. 目标机生成 256-bit `claimToken`，只提交其 SHA-256 摘要。
 2. 中央创建 15 分钟有效的 `pending` 请求，返回不含秘密的审批 URL。
-3. `kai-enroll:admin` 使用 KAI Passkey 登录并确认站点、域名、模式和回调。
+3. 确认控制目标域名和服务器的维护者使用普通 KAI 账号登录，核对站点、模式和回调后审批；全局列表仍仅管理员可见。
 4. 中央用受次数与时间限制的 Initial Access Token 创建 OIDC Client。
 5. Client Secret 加密暂存；目标机凭原始 `claimToken` 领取一次。
 6. 中央删除可交付密文，目标机将 Secret 写入 `0600` 文件。
@@ -49,7 +49,6 @@ pending ───────────────→ rejected / expired
 ## 中央边界
 
 - 公共路径只有安装包下载、创建待审批请求和一次性领取。
-- 审批路径必须同时通过 KAI `admin` Client Role 和精确 Origin 校验。
+- 单请求审批要求有效 KAI 身份、不可枚举的随机链接和精确 Origin 校验；全局列表额外要求 `admin`。
 - Nginx 清空外部 `X-KAI-*`，身份头只能由登录网关注入。
 - Initial Access Token、注册访问 Token 和 Client Secret 不返回给浏览器。
-

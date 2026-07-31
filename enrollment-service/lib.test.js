@@ -5,6 +5,7 @@ import {
   claimMatches,
   clientRepresentation,
   decryptJson,
+  enrollmentActor,
   encryptJson,
   encryptionKey,
   normalizeEnrollmentRequest,
@@ -43,12 +44,40 @@ test('claim tokens compare by hash', () => {
   assert.equal(claimMatches(hash, 'attacker'), false);
 });
 
+test('authenticated KAI users can self-approve while admin remains explicit', () => {
+  const issuer = 'https://id.kai.com/realms/kai';
+  const user = enrollmentActor({
+    'x-kai-issuer': issuer,
+    'x-kai-subject': 'partner-user',
+    'x-kai-roles': 'user',
+  }, issuer);
+  assert.equal(user.authenticated, true);
+  assert.equal(user.admin, false);
+
+  const admin = enrollmentActor({
+    'x-kai-issuer': issuer,
+    'x-kai-subject': 'platform-admin',
+    'x-kai-roles': 'user,admin',
+  }, issuer);
+  assert.equal(admin.authenticated, true);
+  assert.equal(admin.admin, true);
+
+  const forged = enrollmentActor({
+    'x-kai-issuer': 'https://attacker.invalid/realms/kai',
+    'x-kai-subject': 'platform-admin',
+    'x-kai-roles': 'admin',
+  }, issuer);
+  assert.equal(forged.authenticated, false);
+  assert.equal(forged.admin, false);
+});
+
 test('enrollment bundles are encrypted and authenticated', () => {
   const key = encryptionKey(Buffer.alloc(32, 7).toString('base64'));
   const bundle = { clientId: 'supplier-web', clientSecret: 'not-for-logs' };
   const encrypted = encryptJson(bundle, key);
   assert.doesNotMatch(encrypted, /not-for-logs/);
   assert.deepEqual(decryptJson(encrypted, key), bundle);
-  const corrupted = `${encrypted.slice(0, -1)}${encrypted.endsWith('A') ? 'B' : 'A'}`;
+  const pivot = Math.floor(encrypted.length / 2);
+  const corrupted = `${encrypted.slice(0, pivot)}${encrypted[pivot] === 'A' ? 'B' : 'A'}${encrypted.slice(pivot + 1)}`;
   assert.throws(() => decryptJson(corrupted, key));
 });

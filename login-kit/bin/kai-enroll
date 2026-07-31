@@ -67,7 +67,7 @@ print(json.dumps({
 PY
 )
   response=$(mktemp)
-  trap 'rm -f -- "$response"' RETURN
+  trap 'rm -f -- "${response:-}"' RETURN
   curl --fail-with-body --silent --show-error \
     --connect-timeout 10 --max-time 30 \
     -H 'Content-Type: application/json' \
@@ -104,9 +104,12 @@ PY
 
   printf 'REQUEST_ID=%s\n' "$request_id"
   printf 'APPROVAL_URL=%s\n' "$approval_url"
+  printf '请由确认控制该站点的 KAI 用户打开链接审批（普通账号即可，无需 admin）。\n'
   printf '审批后继续运行：kai-enroll complete %s %s%s\n' \
     "$mode" "$request_id" \
     "$([[ "$mode" == gateway ]] && printf ' <upstream-origin> <gateway-port>' || true)"
+  rm -f -- "$response"
+  trap - RETURN
 }
 
 cmd_complete() {
@@ -134,7 +137,7 @@ PY
   response=$(mktemp)
   bundle=$(mktemp)
   chmod 600 "$response" "$bundle"
-  trap 'rm -f -- "$response" "$bundle"' RETURN
+  trap 'rm -f -- "${response:-}" "${bundle:-}"' RETURN
   status=$(curl --silent --show-error \
     --connect-timeout 10 --max-time 30 \
     -o "$response" -w '%{http_code}' \

@@ -8,7 +8,7 @@ Client、独立 Secret 和 Host-only Cookie。
 
 - 接入指导：<https://log.kai.com/>
 - 统一身份中心：<https://id.kai.com/>
-- 管理员接入审批：<https://id.kai.com/kai-enroll/>
+- 管理员全局接入列表：<https://id.kai.com/kai-enroll/>
 - OIDC Discovery：<https://id.kai.com/realms/kai/.well-known/openid-configuration>
 
 ## 目录
@@ -36,7 +36,7 @@ Client、独立 Secret 和 Host-only Cookie。
 sudo /opt/kai-login-kit/bin/kai-enroll request gateway my-site https://my-site.kai.com
 ```
 
-把命令返回的 `APPROVAL_URL` 交给 KAI 管理员。管理员用 Passkey 批准后：
+把命令返回的 `APPROVAL_URL` 交给确认控制该站点的维护者。普通 KAI 账号即可审批，无需 `admin`；批准后：
 
 ```bash
 sudo /opt/kai-login-kit/bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3000 8190
@@ -92,4 +92,3 @@ node --check enrollment-service/server.js
 
 中央 Initial Access Token 默认有效 30 天、最多创建 100 个 Client，可在中央
 服务器运行 `enrollment-service/rotate-initial-access-token.sh` 轮换。
-

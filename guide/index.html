@@ -571,8 +571,8 @@
             <div class="fields">
               <div class="field">
                 <div class="field-title"><label for="hand-client">Client ID</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-client">?</button></div>
-                <p class="help-text" id="help-hand-client" hidden>KAI 中的站点唯一短名称，建议用小写字母、数字和短横线。</p>
-                <input id="hand-client" value="my-site" autocomplete="off">
+                <p class="help-text" id="help-hand-client" hidden>KAI 中的站点唯一短名称。留空会按公网域名自动生成，例如 mandow.kai.com 会生成 mandow-web。</p>
+                <input id="hand-client" value="" placeholder="留空则按域名自动生成" autocomplete="off">
               </div>
               <div class="field">
                 <div class="field-title"><label for="hand-stack">技术栈</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-stack">?</button></div>
@@ -636,8 +636,8 @@
             <div class="fields">
               <div class="field">
                 <div class="field-title"><label for="newapi-client">Client ID</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-client">?</button></div>
-                <p class="help-text" id="help-newapi-client" hidden>KAI 中该实例的唯一短名称，建议使用小写字母、数字和短横线。</p>
-                <input id="newapi-client" value="my-new-api" autocomplete="off">
+                <p class="help-text" id="help-newapi-client" hidden>KAI 中该实例的唯一短名称。留空会按公网域名自动生成，例如 model.kai.com 会生成 model-oidc。</p>
+                <input id="newapi-client" value="" placeholder="留空则按域名自动生成" autocomplete="off">
               </div>
               <div class="field">
                 <div class="field-title"><label for="newapi-service">容器或服务名</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-service">?</button></div>
@@ -687,14 +687,14 @@
             <strong>手搓站</strong>
             <ol>
               <li>在目标服务器安装 Login Kit，运行 <code>kai-enroll request gateway</code>。</li>
-              <li>管理员打开审批链接；目标机再运行 <code>kai-enroll complete gateway</code>。</li>
+              <li>站点维护者用普通 KAI 账号审批；目标机再运行 <code>kai-enroll complete gateway</code>。</li>
               <li>让 Nginx 转到本机登录网关，验证注册、退出与公网无绕过。</li>
             </ol>
           </div>
           <div class="manual-box">
             <strong>New API 站</strong>
             <ol>
-              <li>备份数据库，运行 <code>kai-enroll request native</code> 并完成管理员审批。</li>
+              <li>备份数据库，运行 <code>kai-enroll request native</code> 并由站点维护者审批。</li>
               <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
               <li>打开 OIDC 登录和新用户注册，验证普通用户与旧 Token。</li>
             </ol>
@@ -724,8 +724,8 @@
 
   <script>
     const discoveryUrl = 'https://id.kai.com/realms/kai/.well-known/openid-configuration';
-    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.0.tar.gz';
-    const kitSha256 = '8962e56ce0e1be0b8fb91ae48d02495d357df596a8aca9b047d5770558415af2';
+    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.2.tar.gz';
+    const kitSha256 = 'bf2107b3a0914aa3fcdaf7fb578a600e42a1a6c4f52c88969c58477219596a23';
     const installKitCommand = `sudo bash -lc 'set -euo pipefail; archive=$(mktemp); trap "rm -f -- $archive" EXIT; curl --fail --silent --show-error --location ${kitUrl} -o "$archive"; echo "${kitSha256}  $archive" | sha256sum -c -; install -d -m 0755 /opt/kai-login-kit; tar -xzf "$archive" --strip-components=1 -C /opt/kai-login-kit; chmod 0755 /opt/kai-login-kit/bin/kai-site /opt/kai-login-kit/bin/kai-enroll'`;
 
     function value(id) {
@@ -741,12 +741,30 @@
       return /^[a-zA-Z0-9._:/@-]+$/.test(text) ? text : shellQuote(text);
     }
 
+    function derivedClientId(origin, suffix) {
+      try {
+        const hostname = new URL(origin).hostname.toLowerCase();
+        const site = hostname.endsWith('.kai.com')
+          ? hostname.slice(0, -'.kai.com'.length)
+          : hostname;
+        const base = site
+          .replaceAll('.', '-')
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 44 - suffix.length);
+        return `${base || 'kai-site'}-${suffix}`;
+      } catch {
+        return `kai-site-${suffix}`;
+      }
+    }
+
     function updateHand() {
+      const origin = value('hand-origin').replace(/\/+$/, '');
       const data = {
         name: value('hand-name'),
-        origin: value('hand-origin').replace(/\/+$/, ''),
+        origin,
         ssh: value('hand-ssh'),
-        client: value('hand-client'),
+        client: value('hand-client') || derivedClientId(origin, 'web'),
         stack: value('hand-stack'),
         upstream: value('hand-upstream').replace(/\/+$/, ''),
         port: value('hand-port')
@@ -772,7 +790,7 @@ Client ID：${data.client}
 2. 修改前备份相关配置，不影响同机其他站点。
 3. 在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
 4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request gateway ${shellArg(data.client)} ${shellArg(data.origin)}
-5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停，等我用 KAI Passkey 审批。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
+5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停。由确认控制本站的维护者使用任意已登录 KAI 账号审批即可，无需 admin；我确认“已批准”后再继续。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
 6. 我确认“已批准”后，从先前输出取 REQUEST_ID，检测真实原应用内部地址和空闲网关端口，再执行：sudo /opt/kai-login-kit/bin/kai-enroll complete gateway <REQUEST_ID> <原应用内部地址> <网关端口>
 7. 使用生成的 Nginx 模板，让该域名的网页流量全部经过登录网关；原应用只允许内部访问，并覆盖客户端伪造的 X-KAI-* 头。
 8. 实测健康检查、新用户注册与 Passkey、登录回跳、/api/me、普通用户不能成为 admin、退出、重启和公网无绕过。
@@ -785,11 +803,12 @@ Client ID：${data.client}
     }
 
     function updateNewApi() {
+      const origin = value('newapi-origin').replace(/\/+$/, '');
       const data = {
         name: value('newapi-name'),
-        origin: value('newapi-origin').replace(/\/+$/, ''),
+        origin,
         ssh: value('newapi-ssh'),
-        client: value('newapi-client'),
+        client: value('newapi-client') || derivedClientId(origin, 'oidc'),
         service: value('newapi-service'),
         callback: value('newapi-callback') || '/api/oauth/oidc',
         admin: value('newapi-admin')
@@ -815,7 +834,7 @@ KAI Discovery：${discoveryUrl}
 2. 修改前备份数据库与配置，确认 Root 恢复登录可用，不改用户额度、Token、分组或角色。
 3. 先从该实例源码、路由或官方配置核对真实 OIDC 回调路径；不要只凭默认值猜测。确认后在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
 4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}
-5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停，等我用 KAI Passkey 审批。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
+5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停。由确认控制本站的维护者使用任意已登录 KAI 账号审批即可，无需 admin；我确认“已批准”后再继续。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
 6. 我确认“已批准”后，从先前输出取 REQUEST_ID，执行：sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>
 7. 只在目标服务器内读取权限为 0600 的 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env，把 Discovery、Client ID、Secret 和回调配置到 New API；禁止把 Secret 回显到聊天或日志。
 8. 开启 OIDC 登录和新用户注册。KAI 验证成功前不要删除原登录代码；验证后可隐藏公开密码入口，但必须保留受保护的 Root 恢复方案。

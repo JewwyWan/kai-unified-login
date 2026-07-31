@@ -6,7 +6,7 @@
 
 1. 目标服务器生成 256-bit 随机领取凭据，只把 SHA-256 摘要提交到中央。
 2. 中央返回不含秘密的审批 URL。
-3. 持有 `kai-enroll:admin` Client Role 的用户通过 KAI Passkey 登录并审批。
+3. 确认控制目标域名和服务器的站点维护者使用普通 KAI 账号登录并审批；无需 `admin`。
 4. 服务使用受次数和有效期限制的 Keycloak Initial Access Token 创建精确 OIDC Client。
 5. Client Secret 使用 AES-256-GCM 暂存；目标服务器凭原始领取凭据仅可领取一次。
 6. 领取后中央删除可交付的 Secret，目标服务器写入 `0600` 配置并删除临时 bundle。
@@ -18,7 +18,7 @@
 - 网关模式回调固定为 `/auth/callback`。
 - implicit、direct grant、service account、device grant 和 CIBA 默认关闭。
 - 公开接口只能创建待审批请求和凭本机高熵 Token 领取，不能审批。
-- 审批必须同时满足 KAI Client Role `admin` 与精确同源 POST。
+- 单请求审批必须具有有效 KAI 身份、持有不可枚举的审批链接，并通过精确同源 POST；全局请求列表仍要求 `admin`。
 - Initial Access Token 只保存在 `secrets.env`，设置有效期和 Client 创建数量。
 - Registration Access Token 加密保存，用于失败回滚；不发送给目标服务器。
 

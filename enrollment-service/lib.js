@@ -89,6 +89,25 @@ export function clientRepresentation(request) {
   };
 }
 
+export function enrollmentActor(headers, expectedIssuer) {
+  const issuer = String(headers?.['x-kai-issuer'] || '');
+  const subject = String(headers?.['x-kai-subject'] || '').trim();
+  const roles = [...new Set(
+    String(headers?.['x-kai-roles'] || '')
+      .split(',')
+      .map(value => value.trim())
+      .filter(Boolean),
+  )];
+  const authenticated = issuer === expectedIssuer && Boolean(subject);
+  return {
+    authenticated,
+    admin: authenticated && roles.includes('admin'),
+    issuer,
+    subject,
+    roles,
+  };
+}
+
 export function hashClaimToken(token) {
   return createHash('sha256').update(String(token || '')).digest('hex');
 }

@@ -4,7 +4,8 @@
 
 - [ ] 安装包 SHA-256 与指导页公布值一致。
 - [ ] `request` 只输出 `REQUEST_ID` 和不含秘密的 `APPROVAL_URL`。
-- [ ] 非 `kai-enroll:admin` 用户无法审批。
+- [ ] 普通 KAI 用户可审批自己持有链接的单个请求，但无法查看全局接入列表。
+- [ ] 非 KAI 身份、错误 Issuer、伪造身份头和跨站 POST 均无法审批。
 - [ ] 审批后 `complete` 只能成功一次。
 - [ ] 目标机 Secret 文件权限为 `0600`。
 - [ ] Gateway 健康，未登录网页返回 KAI 登录跳转。
@@ -27,9 +28,8 @@
 ## 当前验证记录
 
 - Login Kit 单元/安全测试：13 项通过。
-- Enrollment Service 单元/安全测试：4 项通过。
+- Enrollment Service 单元/安全测试：5 项通过。
 - Native OIDC 异机创建、审批、一次性领取：通过。
 - Gateway 异机创建、审批、启动、保护页跳转：通过。
 - 匿名注册表单、普通用户创建、强制进入 Passkey 注册步骤：通过。
 - 真实设备的新游客 Passkey 注册与最终回跳：需人工执行最后一项验收。
-
