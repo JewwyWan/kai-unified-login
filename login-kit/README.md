@@ -50,7 +50,7 @@ client-id
 sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll request gateway supplier https://supplier.kai.com
 ```
 
-命令只输出不含 Secret 的 `REQUEST_ID` 和 `APPROVAL_URL`，申请会自动进入 KAI 管理员审批中心。接入者不能自行审批；管理员批准后在目标服务器继续：
+命令只输出不含 Secret 的 `REQUEST_ID`、管理员专用 `APPROVAL_URL` 和申请人只读 `STATUS_URL`。申请会自动进入 KAI 管理员审批中心；接入者可用状态链接查看“已提交申请 → 已审核 → 已通过”，但不能自行审批。管理员批准后在目标服务器继续：
 
 ```bash
 sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3100 8091

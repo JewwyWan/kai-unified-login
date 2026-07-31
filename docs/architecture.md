@@ -5,6 +5,8 @@
 ```mermaid
 flowchart LR
   Owner["站点维护者 / AI"] -->|"request + 领取摘要"| Broker["中央 Enrollment Service"]
+  Owner -->|"只读 STATUS_URL"| Status["log.kai.com 申请状态"]
+  Status -->|"最小化状态查询"| Broker
   Admin["KAI 管理员"] -->|"统一审批中心"| Gateway["kai-enroll 登录网关"]
   Gateway --> Broker
   Broker -->|"受限 Initial Access Token"| Keycloak["KAI Keycloak"]
@@ -16,7 +18,7 @@ flowchart LR
 ## 异机接入状态机
 
 1. 目标机生成 256-bit `claimToken`，只提交其 SHA-256 摘要。
-2. 中央创建 2 小时有效的 `pending` 请求，返回不含秘密的请求编号和审批 URL。
+2. 中央创建 2 小时有效的 `pending` 请求，返回不含秘密的请求编号、管理员审批 URL 和申请人状态 URL。
 3. KAI 管理员在统一审批中心核对站点、模式、回调和服务器归属后批准；接入申请人不能自行审批。
 4. 中央用受次数与时间限制的 Initial Access Token 创建 OIDC Client。
 5. Client Secret 加密暂存；目标机凭原始 `claimToken` 领取一次。
@@ -48,7 +50,8 @@ pending ───────────────→ rejected / expired
 
 ## 中央边界
 
-- 公共路径只有安装包下载、创建待审批请求和一次性领取。
+- 公共路径只有安装包下载、创建待审批请求、最小化状态查询和一次性领取。
+- 申请状态接口以不可枚举的 UUID 作为只读能力，只返回站点、模式、时间和状态，不返回 Secret、领取摘要或审批能力；跨域读取只允许 `https://log.kai.com`。
 - 单请求审批与全局列表都要求 `kai-enroll` Client 的 `admin` 角色；审批 POST 还要求与请求绑定的 HMAC CSRF Token。
 - Nginx 清空外部 `X-KAI-*`，身份头只能由登录网关注入。
 - Initial Access Token、注册访问 Token 和 Client Secret 不返回给浏览器。

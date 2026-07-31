@@ -5,7 +5,7 @@
 ## 流程
 
 1. 目标服务器生成 256-bit 随机领取凭据，只把 SHA-256 摘要提交到中央。
-2. 中央返回不含秘密的审批 URL。
+2. 中央返回不含秘密的管理员审批 URL 和申请人只读状态 URL。
 3. KAI 管理员在统一审批中心核对目标域名和服务器归属后批准；接入申请人不能自行审批。
 4. 服务使用受次数和有效期限制的 Keycloak Initial Access Token 创建精确 OIDC Client。
 5. Client Secret 使用 AES-256-GCM 暂存；目标服务器凭原始领取凭据仅可领取一次。
@@ -18,6 +18,7 @@
 - 网关模式回调固定为 `/auth/callback`。
 - implicit、direct grant、service account、device grant 和 CIBA 默认关闭。
 - 公开接口只能创建待审批请求和凭本机高熵 Token 领取，不能审批。
+- 公开状态接口只返回最小化进度数据；跨域读取仅允许 `https://log.kai.com`，不会返回 Client Secret、领取凭据或审批能力。
 - 单请求审批和全局列表都必须具有 `kai-enroll` Client 的 `admin` 角色；审批表单还必须携带请求绑定的 HMAC CSRF Token。
 - Initial Access Token 只保存在 `secrets.env`，设置有效期和 Client 创建数量。
 - Registration Access Token 加密保存，用于失败回滚；不发送给目标服务器。

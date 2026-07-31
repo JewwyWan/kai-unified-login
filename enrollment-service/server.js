@@ -25,7 +25,7 @@ const BASE_PATH = PUBLIC_ORIGIN.pathname.replace(/\/$/, '');
 const INITIAL_ACCESS_TOKEN = String(process.env.KEYCLOAK_INITIAL_ACCESS_TOKEN || '');
 const MASTER_KEY = encryptionKey(process.env.ENROLLMENT_MASTER_KEY);
 const DOWNLOAD_FILE = process.env.KAI_LOGIN_KIT_DOWNLOAD || '';
-const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.3.tar.gz';
+const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.4.tar.gz';
 const REQUEST_TTL_MS = Number.parseInt(process.env.REQUEST_TTL_MS || '7200000', 10);
 const MAX_BODY_BYTES = 24 * 1024;
 
@@ -84,9 +84,9 @@ function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
 }
 
-function sendJson(res, status, body) {
+function sendJson(res, status, body, headers = {}) {
   securityHeaders(res);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
   res.end(JSON.stringify(body));
 }
 
@@ -218,6 +218,42 @@ async function loadRequest(id) {
   if (!/^[a-f0-9-]{36}$/.test(id)) return null;
   const result = await pool.query('SELECT * FROM enrollment_requests WHERE id=$1', [id]);
   return result.rows[0] || null;
+}
+
+async function requestStatus(req, res, id) {
+  const row = await loadRequest(id);
+  const corsHeaders = req.headers.origin === 'https://log.kai.com'
+    ? { 'Access-Control-Allow-Origin': 'https://log.kai.com', Vary: 'Origin' }
+    : {};
+  if (!row) {
+    sendJson(
+      res,
+      404,
+      { error: { code: 'REQUEST_NOT_FOUND', message: '接入申请不存在或链接不完整' } },
+      corsHeaders,
+    );
+    return;
+  }
+  const expired = new Date(row.expires_at).getTime() <= Date.now();
+  const status = expired && ['pending', 'approved'].includes(row.status)
+    ? 'expired'
+    : row.status;
+  sendJson(
+    res,
+    200,
+    {
+      requestId: row.id,
+      clientId: row.client_id,
+      appOrigin: row.app_origin,
+      mode: row.mode,
+      status,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      approvedAt: row.approved_at,
+      consumedAt: row.consumed_at,
+    },
+    corsHeaders,
+  );
 }
 
 async function createRequest(req, res) {
@@ -473,6 +509,11 @@ const server = createServer(async (req, res) => {
     }
     if (current.pathname === path('/bootstrap/requests') && req.method === 'POST') {
       await createRequest(req, res);
+      return;
+    }
+    const status = current.pathname.match(new RegExp(`^${BASE_PATH}/bootstrap/requests/([a-f0-9-]{36})/status$`));
+    if (status && req.method === 'GET') {
+      await requestStatus(req, res, status[1]);
       return;
     }
     const consume = current.pathname.match(new RegExp(`^${BASE_PATH}/bootstrap/requests/([a-f0-9-]{36})/consume$`));

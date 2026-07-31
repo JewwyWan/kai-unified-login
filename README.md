@@ -36,7 +36,11 @@ Client、独立 Secret 和 Host-only Cookie。
 sudo /opt/kai-login-kit/bin/kai-enroll request gateway my-site https://my-site.kai.com
 ```
 
-申请会自动进入 KAI 管理员审批中心。接入者不能自行审批；管理员核对域名和服务器归属并批准后：
+申请会自动进入 KAI 管理员审批中心。命令同时返回一个不含 Secret 的
+`STATUS_URL`，申请人无需登录即可查看
+“已提交申请 → 已审核 → 已通过”，但不能在状态页执行审批。
+
+接入者不能自行审批；管理员核对域名和服务器归属并批准后：
 
 ```bash
 sudo /opt/kai-login-kit/bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3000 8190

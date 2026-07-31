@@ -5,6 +5,7 @@ umask 077
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 BROKER_URL=${KAI_ENROLL_BROKER_URL:-https://id.kai.com/kai-enroll}
 STATE_DIR=${KAI_ENROLL_STATE_DIR:-/var/lib/kai-login/enrollment-state}
+STATUS_PAGE=${KAI_ENROLL_STATUS_PAGE:-https://log.kai.com/}
 
 die() {
   printf '错误：%s\n' "$*" >&2
@@ -25,7 +26,7 @@ KAI 异机一次性接入
   kai-enroll request native <client-id> <https-origin> <callback-path>
   kai-enroll complete native <request-id>
 
-request 只输出不含秘密的审批链接；领取凭据保存在目标服务器的 0600 文件中。
+request 只输出不含秘密的申请编号、管理员审批链接和申请状态链接；领取凭据保存在目标服务器的 0600 文件中。
 审批完成后运行 complete，Client Secret 会直接写入目标服务器，不会显示到终端。
 EOF
 }
@@ -51,7 +52,7 @@ cmd_request() {
     *) die "mode 只能是 gateway 或 native" ;;
   esac
 
-  local claim_token claim_hash payload response request_id approval_url file
+  local claim_token claim_hash payload response request_id approval_url status_url file
   claim_token=$(openssl rand -hex 32)
   claim_hash=$(printf '%s' "$claim_token" | sha256sum | cut -d' ' -f1)
   payload=$(python3 - "$mode" "$client_id" "$app_origin" "$callback_path" "$claim_hash" <<'PY'
@@ -85,6 +86,9 @@ PY
   approval_url=${fields[1]:-}
   [[ "$request_id" =~ ^[a-f0-9-]{36}$ && "$approval_url" == https://* ]] \
     || die "中央接入服务返回无效响应"
+  [[ "$STATUS_PAGE" == https://* ]] || die "申请状态页必须使用 HTTPS"
+  status_url="${STATUS_PAGE%%\?*}"
+  status_url="${status_url%/}/?request=$request_id"
 
   install -d -m 700 "$STATE_DIR"
   file=$(state_file "$request_id")
@@ -104,6 +108,7 @@ PY
 
   printf 'REQUEST_ID=%s\n' "$request_id"
   printf 'APPROVAL_URL=%s\n' "$approval_url"
+  printf 'STATUS_URL=%s\n' "$status_url"
   printf '申请已提交。APPROVAL_URL 仅供 KAI 管理员处理；接入申请人不能自行审批。\n'
   printf '审批后继续运行：kai-enroll complete %s %s%s\n' \
     "$mode" "$request_id" \

@@ -251,6 +251,149 @@
       box-shadow: var(--shadow);
     }
 
+    .status-page {
+      padding: clamp(34px, 7vw, 72px) 0 50px;
+    }
+
+    .status-page[hidden] { display: none; }
+    .status-card {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: clamp(24px, 5vw, 42px);
+    }
+
+    .status-back {
+      display: inline-flex;
+      min-height: 36px;
+      align-items: center;
+      color: var(--green-deep);
+      font-size: 13px;
+      font-weight: 760;
+      text-decoration: none;
+    }
+
+    .status-kicker {
+      display: block;
+      margin-top: 24px;
+      color: var(--green);
+      font-size: 13px;
+      font-weight: 820;
+    }
+
+    .status-card h1 {
+      margin: 8px 0 10px;
+      text-align: left;
+      word-break: normal;
+      font-size: clamp(34px, 6vw, 50px);
+    }
+
+    .status-detail {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .status-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 30px 0 22px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .status-step {
+      min-width: 0;
+      padding: 14px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, .6);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+    }
+
+    .status-step span {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 10px;
+      color: var(--muted);
+      background: #eef0ed;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 850;
+    }
+
+    .status-step strong {
+      display: block;
+      color: inherit;
+      font-size: 13px;
+    }
+
+    .status-step.is-current,
+    .status-step.is-complete {
+      color: var(--green-deep);
+      background: var(--mint-soft);
+      border-color: #b9ddcd;
+    }
+
+    .status-step.is-current span,
+    .status-step.is-complete span {
+      color: #fff;
+      background: var(--green);
+    }
+
+    .status-step.is-error {
+      color: #8b321f;
+      background: #fff0eb;
+      border-color: #e8bbae;
+    }
+
+    .status-step.is-error span {
+      color: #fff;
+      background: #a33b2b;
+    }
+
+    .status-meta {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 7px 16px;
+      padding: 16px;
+      background: rgba(255, 255, 255, .62);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      font-size: 13px;
+    }
+
+    .status-meta[hidden] { display: none; }
+    .status-meta dt { color: var(--muted); }
+    .status-meta dd {
+      min-width: 0;
+      margin: 0;
+      font-weight: 720;
+      overflow-wrap: anywhere;
+    }
+
+    .status-refresh {
+      min-height: 24px;
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .status-note {
+      margin: 22px 0 0;
+      padding: 12px 14px;
+      color: var(--green-deep);
+      background: var(--mint-soft);
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .status-note a { font-weight: 780; }
+
     .panel {
       padding: clamp(22px, 4vw, 36px);
     }
@@ -526,7 +669,10 @@
       h1 span { display: block; }
       .route-picker,
       .fields,
-      .manual-columns { grid-template-columns: 1fr; }
+      .manual-columns,
+      .status-steps { grid-template-columns: 1fr; }
+      .status-meta { grid-template-columns: 1fr; gap: 2px; }
+      .status-meta dd { margin-bottom: 8px; }
       .field-wide { grid-column: auto; }
       .route-card { padding: 16px; }
       .panel-head { flex-direction: column; }
@@ -543,6 +689,36 @@
   </header>
 
   <main>
+    <section class="status-page" id="status-page" hidden>
+      <div class="shell">
+        <article class="card status-card">
+          <a class="status-back" href="/">← 返回接入首页</a>
+          <span class="status-kicker">站点接入申请</span>
+          <h1 id="status-title">正在查询申请状态</h1>
+          <p class="status-detail" id="status-detail">正在连接 KAI 接入中心，请稍候。</p>
+
+          <ol class="status-steps" aria-label="申请进度">
+            <li class="status-step" data-status-step="1"><span>1</span><strong>已提交申请</strong></li>
+            <li class="status-step" data-status-step="2"><span>2</span><strong>已审核</strong></li>
+            <li class="status-step" data-status-step="3"><span>3</span><strong>已通过</strong></li>
+          </ol>
+
+          <dl class="status-meta" id="status-meta" hidden>
+            <dt>站点</dt><dd id="status-origin"></dd>
+            <dt>Client ID</dt><dd id="status-client"></dd>
+            <dt>接入方式</dt><dd id="status-mode"></dd>
+            <dt>提交时间</dt><dd id="status-created"></dd>
+          </dl>
+
+          <p class="status-refresh" id="status-refresh" role="status" aria-live="polite"></p>
+          <p class="status-note">此页面只显示申请进度，不包含 Client Secret。审批由 KAI 管理员在
+            <a href="https://id.kai.com/kai-enroll/" target="_blank" rel="noreferrer">管理员审批中心</a>
+            完成，普通申请人无需登录。
+          </p>
+        </article>
+      </div>
+    </section>
+
     <section class="hero" id="start">
       <div class="shell">
         <span class="eyebrow"><span class="dot"></span>AI 快速接入</span>
@@ -726,7 +902,7 @@
   <footer>
     <div class="shell footer-inner">
       <div class="footer-links">
-        <a id="approval-center" href="https://id.kai.com/kai-enroll/" target="_blank" rel="noreferrer">管理员审批中心</a>
+        <a id="approval-center" href="https://id.kai.com/kai-enroll/" target="_blank" rel="noreferrer">管理员审批中心（需 kai-founder）</a>
         <a href="#manual-guide" data-open-detail="manual-guide">需要自己操作？</a>
         <a href="#access-rules" data-open-detail="access-rules">查看接入底线</a>
         <a href="https://id.kai.com/realms/kai/.well-known/openid-configuration" target="_blank" rel="noreferrer">KAI Discovery</a>
@@ -776,12 +952,106 @@
 
   <script>
     const discoveryUrl = 'https://id.kai.com/realms/kai/.well-known/openid-configuration';
-    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.3.tar.gz';
-    const kitSha256 = 'a1f70d56a013435c201f4bd7cd459310b89651daafae94f571e698cf63657213';
+    const statusApiBase = 'https://id.kai.com/kai-enroll/bootstrap/requests';
+    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.4.tar.gz';
+    const kitSha256 = '2035065d833f48191b763b28c9e96b3d2189a316b7318553aa2a94340ab0285f';
     const installKitCommand = `sudo bash -lc 'set -euo pipefail; archive=$(mktemp); trap "rm -f -- $archive" EXIT; curl --fail --silent --show-error --location ${kitUrl} -o "$archive"; echo "${kitSha256}  $archive" | sha256sum -c -; install -d -m 0755 /opt/kai-login-kit; tar -xzf "$archive" --strip-components=1 -C /opt/kai-login-kit; chmod 0755 /opt/kai-login-kit/bin/kai-site /opt/kai-login-kit/bin/kai-enroll'`;
 
     function value(id) {
       return document.getElementById(id).value.trim();
+    }
+
+    function formatStatusTime(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime())
+        ? '—'
+        : new Intl.DateTimeFormat('zh-CN', {
+          timeZone: 'Asia/Shanghai',
+          dateStyle: 'medium',
+          timeStyle: 'short'
+        }).format(date);
+    }
+
+    function renderStatusSteps(status) {
+      const completed = {
+        pending: 1,
+        provisioning: 2,
+        approved: 3,
+        consumed: 3,
+        rejected: 2,
+        failed: 2,
+        expired: 1
+      }[status] || 0;
+      const errorStep = ['rejected', 'failed'].includes(status)
+        ? 3
+        : status === 'expired' ? 2 : 0;
+      document.querySelectorAll('[data-status-step]').forEach(item => {
+        const step = Number(item.dataset.statusStep);
+        item.classList.toggle('is-complete', step <= completed && step !== errorStep);
+        item.classList.toggle('is-error', step === errorStep);
+      });
+    }
+
+    function renderRequestStatus(data) {
+      const copy = {
+        pending: ['已提交申请', '申请已进入 KAI 管理员审批队列，请等待审核。'],
+        provisioning: ['已审核', '管理员已确认申请，正在创建本站独立的 OIDC Client。'],
+        approved: ['已通过', '管理员已通过申请，等待目标服务器上的 Agent 领取一次性配置。'],
+        consumed: ['已通过', '目标服务器已领取配置，Agent 正在或已经完成本站部署。'],
+        rejected: ['审核未通过', '管理员拒绝了本次申请，请核对域名和服务器归属后重新提交。'],
+        failed: ['审核处理失败', '中央服务未能创建本站 Client，请联系 KAI 管理员处理后重新申请。'],
+        expired: ['申请已过期', '申请在有效期内未完成，请让 Agent 重新发起申请。']
+      }[data.status] || ['状态暂不可用', '接入中心返回了未知状态，请稍后刷新。'];
+      document.getElementById('status-title').textContent = copy[0];
+      document.getElementById('status-detail').textContent = copy[1];
+      document.getElementById('status-origin').textContent = data.appOrigin || '—';
+      document.getElementById('status-client').textContent = data.clientId || '—';
+      document.getElementById('status-mode').textContent = data.mode === 'gateway' ? '手搓站登录网关' : 'New API / 原生 OIDC';
+      document.getElementById('status-created').textContent = formatStatusTime(data.createdAt);
+      document.getElementById('status-meta').hidden = false;
+      renderStatusSteps(data.status);
+
+      const terminal = ['consumed', 'rejected', 'failed', 'expired'].includes(data.status);
+      document.getElementById('status-refresh').textContent = terminal
+        ? `状态更新时间：${formatStatusTime(new Date())}`
+        : '页面每 5 秒自动更新，无需反复刷新。';
+      document.title = `${copy[0]} · KAI 接入申请`;
+      return terminal;
+    }
+
+    async function refreshRequestStatus(requestId) {
+      const message = document.getElementById('status-refresh');
+      try {
+        const response = await fetch(`${statusApiBase}/${encodeURIComponent(requestId)}/status`, {
+          cache: 'no-store',
+          credentials: 'omit'
+        });
+        if (!response.ok) {
+          const value = await response.json().catch(() => null);
+          throw new Error(value?.error?.message || `状态查询失败（HTTP ${response.status}）`);
+        }
+        const terminal = renderRequestStatus(await response.json());
+        if (!terminal) window.setTimeout(() => refreshRequestStatus(requestId), 5000);
+      } catch (error) {
+        document.getElementById('status-title').textContent = '暂时无法查询状态';
+        document.getElementById('status-detail').textContent = error?.message || '请稍后重试。';
+        message.textContent = '将在 10 秒后自动重试。';
+        window.setTimeout(() => refreshRequestStatus(requestId), 10000);
+      }
+    }
+
+    function openStatusPage(requestId) {
+      document.getElementById('start').hidden = true;
+      document.getElementById('workspace').hidden = true;
+      document.getElementById('status-page').hidden = false;
+      if (!/^[a-f0-9-]{36}$/.test(requestId)) {
+        document.getElementById('status-title').textContent = '状态链接无效';
+        document.getElementById('status-detail').textContent = '请复制 Agent 输出的完整 STATUS_URL 后重新打开。';
+        document.getElementById('status-refresh').textContent = '';
+        return;
+      }
+      refreshRequestStatus(requestId);
     }
 
     function shellQuote(input) {
@@ -934,7 +1204,7 @@ Client ID：${data.client}
 2. 修改前备份相关配置，不影响同机其他站点。
 3. 在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
 4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request gateway ${shellArg(data.client)} ${shellArg(data.origin)}
-5. 记录命令输出中的 REQUEST_ID，并告诉我“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。不要让我自行打开或批准 APPROVAL_URL；所有申请由 KAI 管理员在统一审批中心处理。不要读取或输出 /var/lib/kai-login/enrollment-state；申请 2 小时失效，失效就重新 request。
+5. 把命令输出中的 STATUS_URL 单独发给我，并告诉我“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。我可以用 STATUS_URL 查看“已提交申请 → 已审核 → 已通过”；不要让我自行打开或批准 APPROVAL_URL，所有审批由 KAI 管理员在统一审批中心处理。不要读取或输出 /var/lib/kai-login/enrollment-state；申请 2 小时失效，失效就重新 request。
 6. 我确认“已批准”后，从先前输出取 REQUEST_ID，检测真实原应用内部地址和空闲网关端口，再执行：sudo /opt/kai-login-kit/bin/kai-enroll complete gateway <REQUEST_ID> <原应用内部地址> <网关端口>
 7. 使用生成的 Nginx 模板，让该域名的网页流量全部经过登录网关；原应用只允许内部访问，并覆盖客户端伪造的 X-KAI-* 头。
 8. 实测健康检查、新用户注册与 Passkey、登录回跳、/api/me、普通用户不能成为 admin、退出、重启和公网无绕过。
@@ -984,7 +1254,7 @@ KAI Discovery：${discoveryUrl}
 2. 修改前备份数据库与配置，确认 Root 恢复登录可用，不改用户额度、Token、分组或角色。
 3. 先从该实例源码、路由或官方配置核对真实 OIDC 回调路径；不要只凭默认值猜测。确认后在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
 4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}
-5. 记录命令输出中的 REQUEST_ID，并告诉我“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。不要让我自行打开或批准 APPROVAL_URL；所有申请由 KAI 管理员在统一审批中心处理。不要读取或输出 /var/lib/kai-login/enrollment-state；申请 2 小时失效，失效就重新 request。
+5. 把命令输出中的 STATUS_URL 单独发给我，并告诉我“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。我可以用 STATUS_URL 查看“已提交申请 → 已审核 → 已通过”；不要让我自行打开或批准 APPROVAL_URL，所有审批由 KAI 管理员在统一审批中心处理。不要读取或输出 /var/lib/kai-login/enrollment-state；申请 2 小时失效，失效就重新 request。
 6. 我确认“已批准”后，从先前输出取 REQUEST_ID，执行：sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>
 7. 只在目标服务器内读取权限为 0600 的 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env，把 Discovery、Client ID、Secret 和回调配置到 New API；禁止把 Secret 回显到聊天或日志。
 8. 开启 OIDC 登录和新用户注册。KAI 验证成功前不要删除原登录代码；验证后可隐藏公开密码入口，但必须保留受保护的 Root 恢复方案。
@@ -1076,7 +1346,10 @@ KAI Discovery：${discoveryUrl}
     updateHand();
     updateNewApi();
 
-    if (location.hash === '#hand' || location.hash === '#newapi') {
+    const statusParams = new URLSearchParams(location.search);
+    if (statusParams.has('request')) {
+      openStatusPage(statusParams.get('request') || '');
+    } else if (location.hash === '#hand' || location.hash === '#newapi') {
       chooseRoute(location.hash.slice(1), false);
     }
   </script>
