@@ -75,7 +75,7 @@ test('spoofed public identity headers are removed', () => {
   assert.equal(headers['x-kai-subject'], 'subject-1');
   assert.equal(headers['x-kai-roles'], 'user,admin');
   assert.equal(headers['x-kai-name-encoding'], undefined);
-  assert.equal(headers.host, 'upstream:3000');
+  assert.equal(headers.host, 'supplier.kai.com');
   assert.equal(headers.cookie, 'upstream_theme=dark');
 });
 

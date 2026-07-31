@@ -6,21 +6,19 @@
 
 ### 网站与 KAI 中央控制面在同一服务器
 
-```text
-/data/paddi/kai-login-kit
-```
+默认安装目录是 `/opt/kai-login-kit`，运行数据统一保存在 `/var/lib/kai-login`。
 
 第一次只构建一次公共镜像：
 
 ```bash
-cd /data/paddi/kai-login-kit
-./bin/kai-site build
+cd /opt/kai-login-kit
+sudo ./bin/kai-site build
 ```
 
 每接入一个站点执行一条命令：
 
 ```bash
-./bin/kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
+sudo ./bin/kai-site add supplier https://supplier.kai.com http://127.0.0.1:3100 8091
 ```
 
 参数依次是：
@@ -32,12 +30,12 @@ client-id
 网关在宿主机监听的空闲端口
 ```
 
-如果原服务监听宿主机 `127.0.0.1:3100`，容器侧填写 `http://host.docker.internal:3100`。脚本也会自动把输入的 `localhost`/`127.0.0.1` 转成该地址。
+原服务监听宿主机 `127.0.0.1:3100` 时必须照原样填写。v1.3.5 会自动建立仅 Docker 内部可达的 TCP 中继，并在报告成功前从网关容器内验证源站连通性；不要手工替换成 `host.docker.internal`。
 
 然后把该域名的**全部公网流量**转到生成的网关端口。生成的模板位于：
 
 ```text
-/data/paddi/kai-login-sites/supplier/nginx.conf
+/var/lib/kai-login/kai-login-sites/supplier/nginx.conf
 ```
 
 完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/Passkey 登录。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
@@ -47,16 +45,21 @@ client-id
 其他服务器不要复制 `/data/paddi` 路径，也不需要获得中央 Keycloak 的 SSH 权限。先在目标服务器安装本包，然后发起一次性接入请求：
 
 ```bash
-sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll request gateway supplier https://supplier.kai.com
+sudo ./bin/kai-enroll request gateway supplier https://supplier.kai.com
 ```
 
 命令只输出不含 Secret 的 `REQUEST_ID`、管理员专用 `APPROVAL_URL` 和申请人只读 `STATUS_URL`。申请会自动进入 KAI 管理员审批中心；接入者可用状态链接查看“已提交申请 → 已审核 → 已通过”，但不能自行审批。管理员批准后在目标服务器继续：
 
 ```bash
-sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3100 8091
+sudo ./bin/kai-enroll complete gateway REQUEST_ID http://127.0.0.1:3100 8091
 ```
 
-本机生成的领取凭据只保存在 `0600` 文件中；Client Secret 通过 HTTPS 一次性领取并直接写入目标服务器，不能显示到聊天、网页或终端日志。
+本机生成的领取凭据只保存在 `0600` 文件中；Client Secret 通过 HTTPS 一次性领取并直接写入目标服务器，不能显示到聊天、网页或终端日志。`complete` 会在生成 Nginx 模板前验证网关到业务源站；若旧版站点已出现 `UPSTREAM_UNAVAILABLE`，升级本包后执行：
+
+```bash
+sudo ./bin/kai-site repair-upstream supplier http://127.0.0.1:3100
+sudo ./bin/kai-site verify supplier
+```
 
 ## 自带账号系统的开源项目
 
@@ -69,14 +72,14 @@ sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete gateway REQUEST_ID ht
 New API 位于其他服务器时使用：
 
 ```bash
-sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll request native model-hub https://model-hub.kai.com /api/oauth/oidc
-sudo KAI_ROOT=/var/lib/kai-login ./bin/kai-enroll complete native REQUEST_ID
+sudo ./bin/kai-enroll request native model-hub https://model-hub.kai.com /api/oauth/oidc
+sudo ./bin/kai-enroll complete native REQUEST_ID
 ```
 
 配置会保存到：
 
 ```text
-/data/paddi/kai-native-oidc/paddi/oidc.env
+/var/lib/kai-login/kai-native-oidc/paddi/oidc.env
 ```
 
 然后在开源项目后台填写 Discovery URL、Client ID 和 Client Secret。项目原有用户、额度、API Token 和业务角色继续由项目自己管理；KAI 只负责认证。New API 的 `/v1/*` 等机器 API 仍使用自己的 Bearer Token，不能被浏览器登录重定向。
@@ -171,11 +174,12 @@ POST /auth/backchannel-logout
 ## 文件位置
 
 ```text
-/data/paddi/kai-login-kit/             公共接入包，只读源码与镜像构建文件
-/data/paddi/kai-login-sites/<client>/  每站点运行配置
+/opt/kai-login-kit/                    公共接入包，只读源码与镜像构建文件
+/var/lib/kai-login/kai-login-sites/<client>/  每站点运行配置
   runtime.env                          非秘密配置，0600
   secrets.env                          Client/数据库/会话秘密，0600
   compose.yml                          独立网关和 PostgreSQL
+  upstream-relay.compose.yml           loopback 源站的内部中继覆盖（按需生成）
   nginx.conf                           全站反向代理模板
 ```
 

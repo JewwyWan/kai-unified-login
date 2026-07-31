@@ -89,7 +89,7 @@ export function proxyHeaders(req, upstream, session, { websocket = false } = {})
     }
     if (value !== undefined) headers[lower] = value;
   }
-  headers.host = upstream.host;
+  headers.host = safeHeader(req.headers.host) || upstream.host;
   headers['x-forwarded-host'] = safeHeader(req.headers.host);
   headers['x-forwarded-proto'] = 'https';
   headers['x-forwarded-for'] = safeHeader(

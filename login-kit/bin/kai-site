@@ -4,9 +4,9 @@ umask 077
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 KIT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
-KAI_ROOT=${KAI_ROOT:-/data/paddi}
+KAI_ROOT=${KAI_ROOT:-/var/lib/kai-login}
 SITES_DIR=${KAI_LOGIN_SITES_DIR:-$KAI_ROOT/kai-login-sites}
-IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.3.0}
+IMAGE=${KAI_LOGIN_IMAGE:-kai-login-gateway:1.3.5}
 KC_CONTAINER=${KAI_KEYCLOAK_CONTAINER:-kai-identity-platform-keycloak-1}
 
 die() {
@@ -24,6 +24,8 @@ KAI 全站登录快速接入
   kai-site native <client-id> <https-origin> <callback-path>
   kai-site attach <bundle-file> <upstream-origin> <gateway-port>
   kai-site attach-native <bundle-file>
+  kai-site repair-upstream <client-id> <loopback-upstream-origin>
+  kai-site verify <client-id>
   kai-site grant <client-id> <username> [user|admin]
   kai-site status <client-id>
   kai-site restart <client-id>
@@ -32,9 +34,9 @@ KAI 全站登录快速接入
 
 例子：
   kai-site build
-  kai-site add supplier https://supplier.kai.com http://host.docker.internal:3100 8091
+  kai-site add supplier https://supplier.kai.com http://127.0.0.1:3100 8091
   kai-site native paddi https://paddi.kai.com /api/oauth/oidc
-  kai-site attach /run/kai-enroll/bundle.json http://host.docker.internal:3100 8091
+  kai-site attach /run/kai-enroll/bundle.json http://127.0.0.1:3100 8091
 EOF
 }
 
@@ -55,12 +57,15 @@ compose() {
   local client_id=$1
   shift
   local dir
+  local -a files
   dir=$(site_dir "$client_id")
+  files=(-f "$dir/compose.yml")
+  [[ ! -f "$dir/upstream-relay.compose.yml" ]] || files+=(-f "$dir/upstream-relay.compose.yml")
   docker compose \
     -p "kai-login-$client_id" \
     --env-file "$dir/runtime.env" \
     --env-file "$dir/secrets.env" \
-    -f "$dir/compose.yml" \
+    "${files[@]}" \
     "$@"
 }
 
@@ -94,11 +99,158 @@ if not parsed.hostname or parsed.path not in ("", "/") or parsed.query or parsed
 if kind == "app" and parsed.hostname != "localhost" and not parsed.hostname.endswith(".kai.com"):
     raise SystemExit("站点必须使用 kai.com 域名")
 host = parsed.hostname
-if kind == "upstream" and host in ("127.0.0.1", "localhost"):
-    host = "host.docker.internal"
 port = f":{parsed.port}" if parsed.port else ""
 print(urlunsplit((parsed.scheme, f"{host}{port}", "", "", "")))
 PY
+}
+
+is_loopback_http_origin() {
+  python3 - "$1" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+value=urlsplit(sys.argv[1])
+raise SystemExit(0 if value.scheme == "http" and value.hostname in ("127.0.0.1", "localhost") else 1)
+PY
+}
+
+loopback_target_fields() {
+  python3 - "$1" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+value=urlsplit(sys.argv[1])
+if value.scheme != "http" or value.hostname not in ("127.0.0.1", "localhost"):
+    raise SystemExit("上游中继只接受本机 HTTP origin")
+print(value.hostname)
+print(value.port or 80)
+PY
+}
+
+docker_host_gateway() {
+  local gateway
+  gateway=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null || true)
+  python3 - "$gateway" <<'PY'
+import ipaddress,sys
+try:
+    value=ipaddress.ip_address(sys.argv[1])
+except ValueError:
+    raise SystemExit("无法确定 Docker host-gateway 地址")
+if value.version != 4:
+    raise SystemExit("当前只支持 IPv4 Docker host-gateway")
+print(value)
+PY
+}
+
+free_relay_port() {
+  python3 - "$1" "$2" <<'PY'
+import socket,sys
+
+host=sys.argv[1]
+avoid=int(sys.argv[2])
+for candidate in range(49152,61000):
+    if candidate == avoid:
+        continue
+    with socket.socket() as sock:
+        try:
+            sock.bind((host,candidate))
+        except OSError:
+            continue
+        print(candidate)
+        break
+else:
+    raise SystemExit("找不到空闲的 Docker 内部中继端口")
+PY
+}
+
+set_runtime_value() {
+  local file=$1 key=$2 value=$3
+  python3 - "$file" "$key" "$value" <<'PY'
+import os,sys,tempfile
+
+path,key,value=sys.argv[1:]
+with open(path,encoding="utf-8") as handle:
+    lines=handle.read().splitlines()
+prefix=f"{key}="
+result=[]
+replaced=False
+for line in lines:
+    if line.startswith(prefix):
+        if not replaced:
+            result.append(prefix+value)
+            replaced=True
+    else:
+        result.append(line)
+if not replaced:
+    result.append(prefix+value)
+directory=os.path.dirname(path)
+fd,temp=tempfile.mkstemp(prefix=".runtime.",dir=directory,text=True)
+try:
+    with os.fdopen(fd,"w",encoding="utf-8",newline="\n") as handle:
+        handle.write("\n".join(result)+"\n")
+    os.chmod(temp,0o600)
+    os.replace(temp,path)
+finally:
+    if os.path.exists(temp):
+        os.unlink(temp)
+PY
+}
+
+configure_upstream() {
+  local dir=$1 source_origin=$2 gateway_port=$3 gateway_origin
+  local listen_host relay_port target_host target_port
+  local -a target_fields
+  source_origin=$(normalize_origin "$source_origin" upstream)
+  gateway_origin=$source_origin
+  rm -f -- "$dir/upstream-relay.compose.yml"
+
+  if is_loopback_http_origin "$source_origin"; then
+    mapfile -t target_fields < <(loopback_target_fields "$source_origin")
+    target_host=${target_fields[0]}
+    target_port=${target_fields[1]}
+    listen_host=$(docker_host_gateway)
+    relay_port=$(free_relay_port "$listen_host" "$gateway_port")
+    gateway_origin="http://host.docker.internal:$relay_port"
+    cat >"$dir/upstream-relay.compose.yml" <<EOF
+services:
+  upstream-relay:
+    image: $IMAGE
+    restart: unless-stopped
+    network_mode: host
+    command: ["node", "upstream-relay.js"]
+    environment:
+      RELAY_LISTEN_HOST: "$listen_host"
+      RELAY_LISTEN_PORT: "$relay_port"
+      RELAY_TARGET_HOST: "$target_host"
+      RELAY_TARGET_PORT: "$target_port"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 48
+    mem_limit: 96m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "node", "-e", "const net=require('node:net');const s=net.connect({host:process.env.RELAY_LISTEN_HOST,port:Number(process.env.RELAY_LISTEN_PORT)},()=>s.end());s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),3000).unref()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 3s
+
+  gateway:
+    image: $IMAGE
+    depends_on:
+      upstream-relay:
+        condition: service_healthy
+EOF
+    chmod 600 "$dir/upstream-relay.compose.yml"
+  fi
+
+  set_runtime_value "$dir/runtime.env" UPSTREAM_SOURCE_ORIGIN "$source_origin"
+  set_runtime_value "$dir/runtime.env" UPSTREAM_ORIGIN "$gateway_origin"
 }
 
 client_uuid() {
@@ -226,6 +378,7 @@ PORT=3000
 OIDC_ISSUER=https://id.kai.com/realms/kai
 OIDC_CLIENT_ID=$client_id
 APP_ORIGIN=$app_origin
+UPSTREAM_SOURCE_ORIGIN=$upstream_origin
 UPSTREAM_ORIGIN=$upstream_origin
 ACCESS_POLICY=authenticated
 REQUIRED_ROLES=user,admin
@@ -328,6 +481,7 @@ location / {
 EOF
 
   chmod 600 "$dir/runtime.env" "$dir/secrets.env" "$dir/compose.yml" "$dir/nginx.conf"
+  configure_upstream "$dir" "$upstream_origin" "$port"
 }
 
 wait_healthy() {
@@ -342,6 +496,23 @@ wait_healthy() {
   done
   compose "$client_id" logs --tail 50 gateway >&2 || true
   die "网关未达到 healthy"
+}
+
+wait_upstream() {
+  local client_id=$1 container
+  container=$(compose "$client_id" ps -q gateway)
+  [[ -n "$container" ]] || die "网关容器未创建"
+  for _ in $(seq 1 15); do
+    if docker exec "$container" node -e \
+      "fetch(process.env.UPSTREAM_ORIGIN,{signal:AbortSignal.timeout(3000)}).then(r=>{r.body?.cancel();process.exit(0)}).catch(()=>process.exit(1))"; then
+      return 0
+    fi
+    sleep 2
+  done
+  compose "$client_id" logs --tail 30 gateway >&2 || true
+  [[ ! -f "$(site_dir "$client_id")/upstream-relay.compose.yml" ]] \
+    || compose "$client_id" logs --tail 30 upstream-relay >&2 || true
+  die "网关无法访问业务源站；尚未切换 Nginx。请核对 UPSTREAM_SOURCE_ORIGIN 后运行 repair-upstream"
 }
 
 cmd_build() {
@@ -375,6 +546,7 @@ PY
   unset secret
   compose "$client_id" up -d
   wait_healthy "$client_id"
+  wait_upstream "$client_id"
 
   printf '\n接入完成：%s\n' "$client_id"
   printf '网关：127.0.0.1:%s\n' "$port"
@@ -465,6 +637,7 @@ PY
   unset secret
   compose "$client_id" up -d
   wait_healthy "$client_id"
+  wait_upstream "$client_id"
   printf '\n异机接入完成：%s\n' "$client_id"
   printf '网关：127.0.0.1:%s\n' "$port"
   printf 'Nginx 模板：%s/nginx.conf\n' "$dir"
@@ -500,6 +673,43 @@ EOF
   printf '请只由目标服务器上的部署程序读取，不要输出到聊天或日志。\n'
 }
 
+cmd_repair_upstream() {
+  [[ $# -eq 2 ]] || die "用法：kai-site repair-upstream <client-id> <loopback-upstream-origin>"
+  local client_id=$1 upstream_origin dir port backup
+  validate_client_id "$client_id"
+  upstream_origin=$(normalize_origin "$2" upstream)
+  is_loopback_http_origin "$upstream_origin" \
+    || die "repair-upstream 当前只接受 http://127.0.0.1:<port> 或 http://localhost:<port>"
+  dir=$(site_dir "$client_id")
+  [[ -f "$dir/runtime.env" && -f "$dir/secrets.env" && -f "$dir/compose.yml" ]] \
+    || die "找不到完整站点配置：$dir"
+  port=$(python3 - "$dir/runtime.env" <<'PY'
+import sys
+value=""
+with open(sys.argv[1],encoding="utf-8") as handle:
+    for line in handle:
+        if line.startswith("GATEWAY_PORT="):
+            value=line.rstrip("\n").split("=",1)[1]
+            break
+if not value.isdigit() or not 1024 <= int(value) <= 65535:
+    raise SystemExit("GATEWAY_PORT 无效")
+print(value)
+PY
+)
+  backup="$dir/backups/upstream-$(date -u +%Y%m%dT%H%M%SZ)"
+  install -d -m 700 "$backup"
+  cp --archive "$dir/runtime.env" "$dir/compose.yml" "$backup/"
+  [[ ! -f "$dir/upstream-relay.compose.yml" ]] \
+    || cp --archive "$dir/upstream-relay.compose.yml" "$backup/"
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$KIT_DIR"
+  configure_upstream "$dir" "$upstream_origin" "$port"
+  compose "$client_id" up -d --force-recreate gateway
+  wait_healthy "$client_id"
+  wait_upstream "$client_id"
+  printf '业务源站连接已修复：%s\n' "$client_id"
+  printf '备份：%s\n' "$backup"
+}
+
 cmd_grant() {
   [[ $# -ge 2 && $# -le 3 ]] || die "用法：kai-site grant <client-id> <username> [user|admin]"
   local client_id=$1 username=$2 role=${3:-user}
@@ -520,12 +730,24 @@ cmd_restart() {
   [[ $# -eq 1 ]] || die "用法：kai-site restart <client-id>"
   compose "$1" restart gateway
   wait_healthy "$1"
-  printf '网关已健康重启：%s\n' "$1"
+  wait_upstream "$1"
+  printf '网关与业务源站均已健康：%s\n' "$1"
+}
+
+cmd_verify() {
+  [[ $# -eq 1 ]] || die "用法：kai-site verify <client-id>"
+  wait_healthy "$1"
+  wait_upstream "$1"
+  printf '验证通过：网关和业务源站均可用（%s）\n' "$1"
 }
 
 cmd_logs() {
   [[ $# -eq 1 ]] || die "用法：kai-site logs <client-id>"
-  compose "$1" logs --tail 100 gateway
+  if [[ -f "$(site_dir "$1")/upstream-relay.compose.yml" ]]; then
+    compose "$1" logs --tail 100 gateway upstream-relay
+  else
+    compose "$1" logs --tail 100 gateway
+  fi
 }
 
 cmd_list() {
@@ -547,6 +769,8 @@ main() {
     native) cmd_native "$@" ;;
     attach) cmd_attach "$@" ;;
     attach-native) cmd_attach_native "$@" ;;
+    repair-upstream) cmd_repair_upstream "$@" ;;
+    verify) cmd_verify "$@" ;;
     grant) cmd_grant "$@" ;;
     status) cmd_status "$@" ;;
     restart) cmd_restart "$@" ;;
@@ -557,4 +781,6 @@ main() {
   esac
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

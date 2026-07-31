@@ -104,7 +104,13 @@ function proxyHttp(req, res, session) {
     res.writeHead(upstreamRes.statusCode || 502, headers);
     upstreamRes.pipe(res);
   });
-  upstreamReq.on('error', () => {
+  upstreamReq.on('error', error => {
+    console.error(JSON.stringify({
+      event: 'upstream_unavailable',
+      code: error.code || 'UNKNOWN',
+      host: UPSTREAM.hostname,
+      port: Number(UPSTREAM.port || (UPSTREAM.protocol === 'https:' ? 443 : 80)),
+    }));
     if (!res.headersSent) sendJson(res, 502, { error: { code: 'UPSTREAM_UNAVAILABLE', message: '业务服务暂时不可用' } });
     else res.destroy();
   });

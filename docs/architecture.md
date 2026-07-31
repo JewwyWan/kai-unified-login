@@ -24,6 +24,8 @@ flowchart LR
 5. Client Secret 加密暂存；目标机凭原始 `claimToken` 领取一次。
 6. 中央删除可交付密文，目标机将 Secret 写入 `0600` 文件。
 
+Gateway 模式遇到 `127.0.0.1`/`localhost` 源站时，会建立仅绑定 Docker bridge 地址的最小 TCP relay，再由网关访问 relay。源站仍只监听宿主机 loopback，relay 不监听公网地址；CLI 必须从网关容器内完成源站预检，失败时禁止切换 Nginx。
+
 状态依次为：
 
 ```text

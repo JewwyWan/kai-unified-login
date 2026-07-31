@@ -1,6 +1,6 @@
 {
   "name": "@kai/login-gateway",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "description": "Reusable OIDC login gateway for KAI sites",
   "type": "module",
   "private": true,
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check auth.js && node --check auth-store.js && node --check gateway-utils.js",
+    "check": "node --check server.js && node --check auth.js && node --check auth-store.js && node --check gateway-utils.js && node --check upstream-relay.js",
     "test": "node --test"
   },
   "dependencies": {

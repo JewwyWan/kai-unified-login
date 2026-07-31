@@ -43,10 +43,10 @@ sudo /opt/kai-login-kit/bin/kai-enroll request gateway my-site https://my-site.k
 接入者不能自行审批；管理员核对域名和服务器归属并批准后：
 
 ```bash
-sudo /opt/kai-login-kit/bin/kai-enroll complete gateway REQUEST_ID http://host.docker.internal:3000 8190
+sudo /opt/kai-login-kit/bin/kai-enroll complete gateway REQUEST_ID http://127.0.0.1:3000 8190
 ```
 
-最后把该域名的 Nginx 流量转到生成的本机网关。
+Login Kit 会为 loopback 源站建立 Docker 内部中继，并从网关容器内预检源站；预检通过后才可把该域名的 Nginx 流量转到生成的本机网关。
 
 ### New API 站
 
@@ -82,7 +82,7 @@ npm test --prefix enrollment-service
 node --check enrollment-service/server.js
 ```
 
-当前自动化测试共 17 项。生产部署前还应按
+当前自动化测试共 21 项。生产部署前还应按
 [验收清单](docs/acceptance.md) 使用真实设备完成一次新游客 Passkey 注册。
 
 ## Secret 管理

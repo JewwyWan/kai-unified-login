@@ -25,7 +25,7 @@ const BASE_PATH = PUBLIC_ORIGIN.pathname.replace(/\/$/, '');
 const INITIAL_ACCESS_TOKEN = String(process.env.KEYCLOAK_INITIAL_ACCESS_TOKEN || '');
 const MASTER_KEY = encryptionKey(process.env.ENROLLMENT_MASTER_KEY);
 const DOWNLOAD_FILE = process.env.KAI_LOGIN_KIT_DOWNLOAD || '';
-const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.4.tar.gz';
+const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.5.tar.gz';
 const REQUEST_TTL_MS = Number.parseInt(process.env.REQUEST_TTL_MS || '7200000', 10);
 const MAX_BODY_BYTES = 24 * 1024;
 
