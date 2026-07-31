@@ -513,16 +513,16 @@
     <section class="hero" id="start">
       <div class="shell">
         <span class="eyebrow"><span class="dot"></span>AI 快速接入</span>
-        <h1><span>填入信息，</span><span>复制AI提示词，</span><span>一键部署</span></h1>
-        <p class="hero-copy">先选择站点类型，只填写必要信息。生成后复制给能连接服务器的 AI 即可。</p>
+        <h1><span>将网站加入</span><span>KAI 统一登录</span></h1>
+        <p class="hero-copy">填入关键信息，一键生成提示词，喂给你的 Agent 进行部署。</p>
 
         <div class="type-heading">
-          <span>选择站点类型</span>
+          <span>选择你要部署 KAI 登录的站点类型</span>
           <button class="help" type="button" aria-expanded="false" aria-controls="help-route-type" title="不知道选哪个？">?</button>
         </div>
         <p class="help-text type-help" id="help-route-type" hidden>咱们公司大部分站点分两类：AI 写的页面或应用，选“手搓站”；基于 New API 架构的模型零售站，选“New API”。实在不确定，就先选最接近的一项，提示词会要求 AI 上服务器检查。</p>
 
-        <div class="route-picker" aria-label="选择站点类型">
+        <div class="route-picker" aria-label="选择你要部署 KAI 登录的站点类型">
           <button class="route-card" id="pick-hand" type="button" data-route="hand" aria-pressed="false">
             <span class="route-icon">AI</span>
             <span><strong>手搓站</strong><small>自己写的网页、后台或应用</small></span>
@@ -585,11 +585,6 @@
                 <input id="hand-upstream" value="" placeholder="不知道就留空，让 AI 检测" inputmode="url" autocomplete="off">
               </div>
               <div class="field">
-                <div class="field-title"><label for="hand-kit">Login Kit 目录（仅同机）</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-kit">?</button></div>
-                <p class="help-text" id="help-hand-kit" hidden>只有网站也部署在 95.40.25.1 时才填 /data/paddi/kai-login-kit。网站在其他服务器时不要照抄 Paddi 的目录，保持留空，由 AI 标记为需要中央创建 Client。</p>
-                <input id="hand-kit" value="" placeholder="异机留空；同机填 /data/paddi/kai-login-kit" autocomplete="off">
-              </div>
-              <div class="field">
                 <div class="field-title"><label for="hand-port">网关端口</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-port">?</button></div>
                 <p class="help-text" id="help-hand-port" hidden>登录网关使用的空闲本机端口。不确定时让 AI 自动寻找。</p>
                 <input id="hand-port" value="自动选择" autocomplete="off">
@@ -650,11 +645,6 @@
                 <input id="newapi-service" value="new-api" autocomplete="off">
               </div>
               <div class="field">
-                <div class="field-title"><label for="newapi-kit">Login Kit 目录（仅同机）</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-kit">?</button></div>
-                <p class="help-text" id="help-newapi-kit" hidden>只有 New API 也在 95.40.25.1 时才填 /data/paddi/kai-login-kit。其他服务器保持留空，不能复制 Paddi 的绝对路径。</p>
-                <input id="newapi-kit" value="" placeholder="异机留空；同机填 /data/paddi/kai-login-kit" autocomplete="off">
-              </div>
-              <div class="field">
                 <div class="field-title"><label for="newapi-callback">OIDC 回调路径</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-callback">?</button></div>
                 <p class="help-text" id="help-newapi-callback" hidden>官方 New API 一般是 /api/oauth/oidc，通常不用改；AI 会核对二开版本。</p>
                 <input id="newapi-callback" value="/api/oauth/oidc" autocomplete="off">
@@ -696,16 +686,16 @@
           <div class="manual-box">
             <strong>手搓站</strong>
             <ol>
-              <li>备份配置，运行 Login Kit 的 <code>kai-site add</code>。</li>
-              <li>让 Nginx 将网页流量转到登录网关。</li>
-              <li>验证注册、登录、退出、重启与公网无绕过。</li>
+              <li>在目标服务器安装 Login Kit，运行 <code>kai-enroll request gateway</code>。</li>
+              <li>管理员打开审批链接；目标机再运行 <code>kai-enroll complete gateway</code>。</li>
+              <li>让 Nginx 转到本机登录网关，验证注册、退出与公网无绕过。</li>
             </ol>
           </div>
           <div class="manual-box">
             <strong>New API 站</strong>
             <ol>
-              <li>备份数据库，运行 <code>kai-site native</code> 创建 OIDC Client。</li>
-              <li>在 New API 后台填写 KAI Discovery、Client ID 与 Secret。</li>
+              <li>备份数据库，运行 <code>kai-enroll request native</code> 并完成管理员审批。</li>
+              <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
               <li>打开 OIDC 登录和新用户注册，验证普通用户与旧 Token。</li>
             </ol>
             <div class="warning">不要给 <code>/v1/*</code> 套浏览器登录网关，否则 API 客户端会收到 302。</div>
@@ -734,6 +724,9 @@
 
   <script>
     const discoveryUrl = 'https://id.kai.com/realms/kai/.well-known/openid-configuration';
+    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.0.tar.gz';
+    const kitSha256 = '8962e56ce0e1be0b8fb91ae48d02495d357df596a8aca9b047d5770558415af2';
+    const installKitCommand = `sudo bash -lc 'set -euo pipefail; archive=$(mktemp); trap "rm -f -- $archive" EXIT; curl --fail --silent --show-error --location ${kitUrl} -o "$archive"; echo "${kitSha256}  $archive" | sha256sum -c -; install -d -m 0755 /opt/kai-login-kit; tar -xzf "$archive" --strip-components=1 -C /opt/kai-login-kit; chmod 0755 /opt/kai-login-kit/bin/kai-site /opt/kai-login-kit/bin/kai-enroll'`;
 
     function value(id) {
       return document.getElementById(id).value.trim();
@@ -748,10 +741,6 @@
       return /^[a-zA-Z0-9._:/@-]+$/.test(text) ? text : shellQuote(text);
     }
 
-    function remoteCommand(ssh, command) {
-      return `ssh ${shellArg(ssh || 'ubuntu@SERVER_IP')} ${shellQuote(command)}`;
-    }
-
     function updateHand() {
       const data = {
         name: value('hand-name'),
@@ -760,17 +749,10 @@
         client: value('hand-client'),
         stack: value('hand-stack'),
         upstream: value('hand-upstream').replace(/\/+$/, ''),
-        kit: value('hand-kit').replace(/\/+$/, ''),
         port: value('hand-port')
       };
 
-      const deployCommand = data.kit && data.upstream && /^\d+$/.test(data.port)
-        ? remoteCommand(data.ssh, `cd ${shellArg(data.kit)} && ./bin/kai-site add ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.upstream)} ${shellArg(data.port)}`)
-        : data.kit
-          ? '请先从 Nginx、Docker 与监听端口中检测原应用内部地址和空闲网关端口，再运行 kai-site add。'
-          : '目标站不在 KAI 控制面同一服务器：不要假设存在 /data/paddi 目录，也不要直接运行 kai-site add。先报告需要由 KAI 管理员在中央服务器创建独立 Client，再在目标服务器部署运行时网关。';
-
-      document.getElementById('hand-prompt').textContent = `请直接把这个手搓站接入 KAI 统一登录，并在目标服务器完成检查、备份、部署、验证和安全收口。
+      document.getElementById('hand-prompt').textContent = `请直接把这个手搓站接入 KAI 统一登录，并在目标服务器完成检查、备份、部署、审批等待、验证和安全收口。
 
 站点名称：${data.name}
 公网地址：${data.origin}
@@ -778,7 +760,6 @@ SSH：${data.ssh}
 Client ID：${data.client}
 技术栈：${data.stack || '未知，请检测'}
 原应用内部地址：${data.upstream || '未知，请检测'}
-KAI Login Kit：${data.kit || '未填写；目标站可能在其他服务器，禁止照抄 /data/paddi 路径'}
 网关端口：${data.port || '自动选择'}
 
 目标：
@@ -789,12 +770,16 @@ KAI Login Kit：${data.kit || '未填写；目标站可能在其他服务器，�
 请执行：
 1. SSH 到服务器，只读检查真实部署、Nginx/ALB、容器、监听端口和健康检查；输入与服务器冲突时以服务器为准。
 2. 修改前备份相关配置，不影响同机其他站点。
-3. ${deployCommand}
-4. 让该域名的网页流量全部经过登录网关，原应用只允许内部访问；覆盖客户端伪造的 X-KAI-* 头。
-5. 实测健康检查、新用户注册与 Passkey、登录回跳、/api/me、普通用户不能成为 admin、退出、重启和公网无绕过。
+3. 在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
+4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request gateway ${shellArg(data.client)} ${shellArg(data.origin)}
+5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停，等我用 KAI Passkey 审批。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
+6. 我确认“已批准”后，从先前输出取 REQUEST_ID，检测真实原应用内部地址和空闲网关端口，再执行：sudo /opt/kai-login-kit/bin/kai-enroll complete gateway <REQUEST_ID> <原应用内部地址> <网关端口>
+7. 使用生成的 Nginx 模板，让该域名的网页流量全部经过登录网关；原应用只允许内部访问，并覆盖客户端伪造的 X-KAI-* 头。
+8. 实测健康检查、新用户注册与 Passkey、登录回跳、/api/me、普通用户不能成为 admin、退出、重启和公网无绕过。
 
 安全要求：
 - 不在聊天、网页或日志中打印 Client Secret、密码、Cookie 或完整 Token。
+- 目标服务器只获得本站的一次性 Client 配置；不得索取或保存 Keycloak 管理员凭据。
 - 每站独立 Client、精确回调地址、独立 Host-only Cookie，不共享 .kai.com Cookie。
 - 完成后只返回：实际改动、验证结果、回滚方法、仍需人工完成的事项。`;
     }
@@ -806,26 +791,17 @@ KAI Login Kit：${data.kit || '未填写；目标站可能在其他服务器，�
         ssh: value('newapi-ssh'),
         client: value('newapi-client'),
         service: value('newapi-service'),
-        kit: value('newapi-kit').replace(/\/+$/, ''),
         callback: value('newapi-callback') || '/api/oauth/oidc',
         admin: value('newapi-admin')
       };
 
-      const command = data.kit
-        ? remoteCommand(
-            data.ssh,
-            `cd ${shellArg(data.kit)} && ./bin/kai-site native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}`
-          )
-        : '目标站不在 KAI 控制面同一服务器：不要假设存在 /data/paddi 目录。先由 KAI 管理员在中央服务器创建原生 OIDC Client，再通过安全渠道把配置交给目标站管理员。';
-
-      document.getElementById('newapi-prompt').textContent = `请直接把这个 New API 站接入 KAI 统一登录，并在目标服务器完成检查、备份、部署、验证和安全收口。
+      document.getElementById('newapi-prompt').textContent = `请直接把这个 New API 站接入 KAI 统一登录，并在目标服务器完成检查、备份、部署、审批等待、验证和安全收口。
 
 站点名称：${data.name}
 公网地址：${data.origin}
 SSH：${data.ssh}
 Client ID：${data.client}
 容器或服务名：${data.service || '未知，请检测'}
-KAI Login Kit：${data.kit || '未填写；禁止照抄 /data/paddi 路径'}
 OIDC 回调路径：${data.callback}
 后台设置页：${data.admin || '未知，请检测真实入口'}
 KAI Discovery：${discoveryUrl}
@@ -837,14 +813,18 @@ KAI Discovery：${discoveryUrl}
 请执行：
 1. SSH 到服务器，只读检查真实版本/分支、容器或 Compose、/api/status、数据库、现有登录方式和后台路径。
 2. 修改前备份数据库与配置，确认 Root 恢复登录可用，不改用户额度、Token、分组或角色。
-3. 创建独立 OIDC Client，核心命令：${command}
-4. 从服务器权限受限的 oidc.env 读取 Secret，在 New API 后台配置 Discovery、Client ID 和回调 ${data.origin}${data.callback}。
-5. 开启 OIDC 登录和新用户注册；关闭公开密码注册，但保留离线 Root 恢复方案。
-6. 验证全新用户注册 Passkey 并回调、普通用户权限、退出、Root 恢复、重启以及现有 API Token 调用 /v1/models 不受影响。
+3. 先从该实例源码、路由或官方配置核对真实 OIDC 回调路径；不要只凭默认值猜测。确认后在目标服务器执行这一行安装官方 Login Kit（不要使用 /data/paddi）：${installKitCommand}
+4. 执行：sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}
+5. 把命令输出中的 APPROVAL_URL 单独发给我，然后暂停，等我用 KAI Passkey 审批。不要读取或输出 /var/lib/kai-login/enrollment-state；审批链接 15 分钟失效，失效就重新 request。
+6. 我确认“已批准”后，从先前输出取 REQUEST_ID，执行：sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>
+7. 只在目标服务器内读取权限为 0600 的 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env，把 Discovery、Client ID、Secret 和回调配置到 New API；禁止把 Secret 回显到聊天或日志。
+8. 开启 OIDC 登录和新用户注册。KAI 验证成功前不要删除原登录代码；验证后可隐藏公开密码入口，但必须保留受保护的 Root 恢复方案。
+9. 验证全新用户注册 Passkey 并回调、普通用户权限、退出、Root 恢复、重启以及现有 API Token 调用 /v1/models 不受影响。
 
 安全要求：
 - 不要给 /v1/* 增加浏览器登录网关或 302 跳转。
 - 不打印 Client Secret、Root 密码、Cookie、数据库口令或完整 Token。
+- 目标服务器只获得本站的一次性 Client 配置；不得索取或保存 Keycloak 管理员凭据。
 - 若版本不支持自定义 OIDC，停止写库，报告差异并给出最小升级方案。
 - 完成后只返回：真实版本与路径、实际改动、验证结果、回滚方法、仍需人工完成的事项。`;
     }
@@ -904,9 +884,9 @@ KAI Discovery：${discoveryUrl}
       });
     });
 
-    ['hand-name', 'hand-origin', 'hand-ssh', 'hand-client', 'hand-stack', 'hand-upstream', 'hand-kit', 'hand-port']
+    ['hand-name', 'hand-origin', 'hand-ssh', 'hand-client', 'hand-stack', 'hand-upstream', 'hand-port']
       .forEach(id => document.getElementById(id).addEventListener('input', updateHand));
-    ['newapi-name', 'newapi-origin', 'newapi-ssh', 'newapi-client', 'newapi-service', 'newapi-kit', 'newapi-callback', 'newapi-admin']
+    ['newapi-name', 'newapi-origin', 'newapi-ssh', 'newapi-client', 'newapi-service', 'newapi-callback', 'newapi-admin']
       .forEach(id => document.getElementById(id).addEventListener('input', updateNewApi));
 
     document.getElementById('copyright-year').textContent = new Date().getFullYear();
