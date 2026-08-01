@@ -25,12 +25,12 @@ need python3
 [[ -f "$OIDC_ENV" ]] || die "中央 OIDC 配置不存在：$OIDC_ENV"
 docker inspect "$KEYCLOAK_CONTAINER" >/dev/null 2>&1 \
   || die "Keycloak 容器不存在：$KEYCLOAK_CONTAINER"
-docker image inspect kai-login-gateway:1.3.5 >/dev/null 2>&1 \
-  || docker build -t kai-login-gateway:1.3.5 "$LOGIN_KIT_ROOT"
+docker image inspect kai-login-gateway:1.3.6 >/dev/null 2>&1 \
+  || docker build -t kai-login-gateway:1.3.6 "$LOGIN_KIT_ROOT"
 
 cd "$SERVICE_DIR"
 install -d -m 0755 downloads
-  [[ -f downloads/kai-login-kit-v1.3.5.tar.gz ]] \
+  [[ -f downloads/kai-login-kit-v1.3.6.tar.gz ]] \
   || die "缺少 Login Kit 下载包"
 
 if [[ ! -f secrets.env ]]; then

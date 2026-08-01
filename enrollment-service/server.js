@@ -1,19 +1,29 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import pg from 'pg';
+import { verifyDomainControl } from './domain-proof.js';
+import {
+  authorizeManagementActor,
+  claimProvisioningRequest,
+  managementData,
+  recordSiteLoginEvent,
+} from './service-core.js';
 import {
   approvalCsrfMatches,
   approvalCsrfToken,
   claimMatches,
   clientRepresentation,
   decryptJson,
+  domainVerificationPath,
+  domainVerificationToken,
   enrollmentActor,
   encryptJson,
   encryptionKey,
   html,
   normalizeEnrollmentRequest,
+  normalizeOwnerUsername,
 } from './lib.js';
 
 const { Pool } = pg;
@@ -25,9 +35,11 @@ const BASE_PATH = PUBLIC_ORIGIN.pathname.replace(/\/$/, '');
 const INITIAL_ACCESS_TOKEN = String(process.env.KEYCLOAK_INITIAL_ACCESS_TOKEN || '');
 const MASTER_KEY = encryptionKey(process.env.ENROLLMENT_MASTER_KEY);
 const DOWNLOAD_FILE = process.env.KAI_LOGIN_KIT_DOWNLOAD || '';
-const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.5.tar.gz';
+const DOWNLOAD_NAME = process.env.KAI_LOGIN_KIT_NAME || 'kai-login-kit-v1.3.6.tar.gz';
 const REQUEST_TTL_MS = Number.parseInt(process.env.REQUEST_TTL_MS || '7200000', 10);
 const MAX_BODY_BYTES = 24 * 1024;
+const PROOF_TIMEOUT_MS = Number.parseInt(process.env.PROOF_TIMEOUT_MS || '10000', 10);
+const REPORT_TOKEN_BYTES = 32;
 
 if (
   PUBLIC_ORIGIN.protocol !== 'https:'
@@ -71,6 +83,63 @@ await pool.query(`
   CREATE INDEX IF NOT EXISTS enrollment_requests_status_expires_idx
   ON enrollment_requests(status, expires_at)
 `);
+await pool.query(`
+  ALTER TABLE enrollment_requests
+    ADD COLUMN IF NOT EXISTS owner_username text,
+    ADD COLUMN IF NOT EXISTS verified_at timestamptz,
+    ADD COLUMN IF NOT EXISTS management_imported_at timestamptz;
+
+  CREATE TABLE IF NOT EXISTS station_owners (
+    username text PRIMARY KEY,
+    issuer text,
+    subject text,
+    display_name text,
+    email text,
+    status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (issuer, subject)
+  );
+
+  CREATE TABLE IF NOT EXISTS managed_sites (
+    client_id text PRIMARY KEY,
+    app_origin text NOT NULL UNIQUE,
+    mode text NOT NULL CHECK (mode IN ('gateway','native')),
+    callback_path text NOT NULL,
+    owner_username text,
+    status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
+    report_token_hash text,
+    reporting_status text NOT NULL DEFAULT 'not_configured',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  );
+
+  CREATE TABLE IF NOT EXISTS site_login_users (
+    client_id text NOT NULL REFERENCES managed_sites(client_id) ON DELETE CASCADE,
+    user_key text NOT NULL,
+    first_seen_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    login_count bigint NOT NULL DEFAULT 1,
+    PRIMARY KEY (client_id, user_key)
+  );
+  CREATE INDEX IF NOT EXISTS site_login_users_last_seen_idx
+    ON site_login_users(client_id, last_seen_at DESC);
+
+  WITH imported AS (
+    INSERT INTO managed_sites
+      (client_id,app_origin,mode,callback_path,owner_username,status,reporting_status,created_at,updated_at)
+    SELECT DISTINCT ON (app_origin)
+      client_id,app_origin,mode,callback_path,NULL,'active','not_configured',created_at,COALESCE(consumed_at,created_at)
+    FROM enrollment_requests
+    WHERE status='consumed' AND management_imported_at IS NULL
+    ORDER BY app_origin, consumed_at DESC NULLS LAST
+    ON CONFLICT DO NOTHING
+    RETURNING client_id
+  )
+  UPDATE enrollment_requests
+  SET management_imported_at=now()
+  WHERE status='consumed' AND management_imported_at IS NULL;
+`);
 
 function path(value) {
   return `${BASE_PATH}${value}`;
@@ -101,14 +170,20 @@ function sendHtml(res, status, title, content) {
 <title>${html(title)} · KAI 接入中心</title>
 <style>
 body{margin:0;background:#f5f3ec;color:#17211d;font:15px/1.65 system-ui,-apple-system,"Segoe UI","Noto Sans SC",sans-serif}
-main{width:min(760px,calc(100% - 28px));margin:8vh auto;padding:28px;background:#fff;border:1px solid #d9ddd9;border-radius:18px;box-shadow:0 20px 60px #24312b16}
+main{width:min(1120px,calc(100% - 28px));margin:5vh auto;padding:28px;background:#fff;border:1px solid #d9ddd9;border-radius:18px;box-shadow:0 20px 60px #24312b16}
 h1{margin:0 0 8px;font-size:32px;letter-spacing:-.04em}p{color:#65716b}dl{display:grid;grid-template-columns:140px 1fr;gap:8px;margin:24px 0}dt{color:#65716b}dd{margin:0;font-weight:650;word-break:break-word}
 a,button{display:inline-flex;min-height:42px;align-items:center;padding:0 15px;border-radius:10px;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}
 a{color:#075a43;background:#e6f5ed}button{color:#fff;background:#0b6b4f;border:0}.danger{background:#a33b2b}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .status{padding:12px 14px;border-radius:10px;background:#edf8f2;color:#075a43}.error{background:#fff0eb;color:#8b321f}
-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
-@media(max-width:560px){main{margin:3vh auto;padding:20px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.top{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.eyebrow{margin:0;color:#087152;font-weight:750}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0}.metric{padding:16px;border:1px solid #dfe5e1;border-radius:14px;background:#f8faf8}.metric span{display:block;color:#65716b}.metric strong{display:block;margin-top:5px;font-size:26px}.section{margin-top:30px}.table-wrap{overflow:auto;border:1px solid #dfe5e1;border-radius:14px}table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:12px 14px;text-align:left;border-bottom:1px solid #e8ece9;vertical-align:top}th{color:#56635d;background:#f7f9f7;font-size:13px}tr:last-child td{border-bottom:0}.badge{display:inline-flex;padding:3px 8px;border-radius:999px;background:#edf8f2;color:#075a43;font-size:12px;font-weight:750}.badge.muted{background:#f1f2f1;color:#626b67}.badge.warn{background:#fff0eb;color:#8b321f}form.inline{display:flex;gap:6px;align-items:center}input,select{min-height:38px;border:1px solid #cfd7d2;border-radius:8px;padding:0 9px;font:inherit;max-width:180px}.muted{color:#748079}.empty{padding:24px;text-align:center;color:#748079}.nav-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){main{margin:2vh auto;padding:18px}.top{display:block}.nav-actions{margin-top:12px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
 </style><main>${content}</main></html>`);
+}
+
+function redirect(res, location) {
+  securityHeaders(res);
+  res.writeHead(303, { Location: location });
+  res.end();
 }
 
 async function readJson(req) {
@@ -200,6 +275,92 @@ async function deleteRegisteredClient(clientId, registrationAccessToken) {
   }).catch(() => {});
 }
 
+async function provisionRequest(row, approvedBy) {
+  const existing = await pool.query(
+    `SELECT client_id,app_origin FROM managed_sites
+     WHERE client_id=$1 OR app_origin=$2
+     LIMIT 1`,
+    [row.client_id, row.app_origin],
+  );
+  if (existing.rowCount) {
+    const error = new Error('该 Client ID 或站点域名已经接入，请使用现有配置修复');
+    error.code = 'SITE_ALREADY_ENROLLED';
+    error.status = 409;
+    throw error;
+  }
+
+  let registration;
+  const managementToken = row.mode === 'gateway'
+    ? randomBytes(REPORT_TOKEN_BYTES).toString('base64url')
+    : '';
+  try {
+    registration = await registerClient(row);
+    const managementReportUrl = managementToken
+      ? `${PUBLIC_ORIGIN.origin}${path(`/api/sites/${encodeURIComponent(row.client_id)}/login-events`)}`
+      : '';
+    const bundle = {
+      version: 2,
+      mode: row.mode,
+      issuer: ISSUER,
+      clientId: row.client_id,
+      clientSecret: registration.secret,
+      appOrigin: row.app_origin,
+      callbackPath: row.callback_path,
+      managementReportUrl,
+      managementToken,
+    };
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      if (row.owner_username) {
+        await db.query(
+          `INSERT INTO station_owners (username)
+           VALUES ($1)
+           ON CONFLICT (username) DO NOTHING`,
+          [row.owner_username],
+        );
+      }
+      await db.query(
+        `INSERT INTO managed_sites
+          (client_id,app_origin,mode,callback_path,owner_username,status,
+           report_token_hash,reporting_status,created_at,updated_at)
+         VALUES ($1,$2,$3,$4,$5,'active',$6,$7,now(),now())`,
+        [
+          row.client_id,
+          row.app_origin,
+          row.mode,
+          row.callback_path,
+          row.owner_username || null,
+          managementToken ? createHash('sha256').update(managementToken).digest('hex') : null,
+          managementToken ? 'awaiting_first_event' : 'unsupported_native',
+        ],
+      );
+      await db.query(
+        `UPDATE enrollment_requests
+         SET status='approved',bundle_ciphertext=$2,registration_ciphertext=$3,
+             approved_by=$4,approved_at=now(),verified_at=COALESCE(verified_at,now()),error_message=NULL
+         WHERE id=$1`,
+        [
+          row.id,
+          encryptJson(bundle, MASTER_KEY),
+          encryptJson({ token: registration.registrationAccessToken }, MASTER_KEY),
+          approvedBy,
+        ],
+      );
+      await db.query('COMMIT');
+    } catch (error) {
+      await db.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      db.release();
+    }
+    return bundle;
+  } catch (error) {
+    await deleteRegisteredClient(row.client_id, registration?.registrationAccessToken);
+    throw error;
+  }
+}
+
 function requestDetails(row) {
   return `<h1>审批站点接入</h1>
 <p>请核对域名和接入方式。审批后 Client Secret 只允许最初发起请求的目标服务器领取一次。</p>
@@ -235,7 +396,7 @@ async function requestStatus(req, res, id) {
     return;
   }
   const expired = new Date(row.expires_at).getTime() <= Date.now();
-  const status = expired && ['pending', 'approved'].includes(row.status)
+  const status = expired && ['pending', 'verifying', 'provisioning', 'approved'].includes(row.status)
     ? 'expired'
     : row.status;
   sendJson(
@@ -250,7 +411,9 @@ async function requestStatus(req, res, id) {
       createdAt: row.created_at,
       expiresAt: row.expires_at,
       approvedAt: row.approved_at,
+      verifiedAt: row.verified_at,
       consumedAt: row.consumed_at,
+      error: row.error_message || null,
     },
     corsHeaders,
   );
@@ -267,19 +430,114 @@ async function createRequest(req, res) {
   } catch (error) {
     throw Object.assign(error, { status: 400 });
   }
+  const occupied = await pool.query(
+    'SELECT client_id,app_origin FROM managed_sites WHERE client_id=$1 OR app_origin=$2 LIMIT 1',
+    [value.clientId, value.appOrigin],
+  );
+  if (occupied.rowCount) {
+    sendJson(res, 409, {
+      error: {
+        code: 'SITE_ALREADY_ENROLLED',
+        message: '该 Client ID 或站点域名已经接入，请让 Agent 使用现有配置检查或修复',
+      },
+    });
+    return;
+  }
   const id = randomUUID();
   const expiresAt = new Date(Date.now() + REQUEST_TTL_MS);
   await pool.query(
     `INSERT INTO enrollment_requests
-      (id,mode,client_id,app_origin,callback_path,claim_hash,status,expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6,'pending',$7)`,
-    [id, value.mode, value.clientId, value.appOrigin, value.callbackPath, value.claimHash, expiresAt],
+      (id,mode,client_id,app_origin,callback_path,claim_hash,owner_username,status,expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'verifying',$8)`,
+    [
+      id,
+      value.mode,
+      value.clientId,
+      value.appOrigin,
+      value.callbackPath,
+      value.claimHash,
+      value.ownerUsername || null,
+      expiresAt,
+    ],
   );
+  const proofRow = {
+    id,
+    app_origin: value.appOrigin,
+    claim_hash: value.claimHash,
+  };
   sendJson(res, 201, {
     requestId: id,
-    approvalUrl: `${PUBLIC_ORIGIN.origin}${path(`/approve/${id}`)}`,
+    status: 'verifying',
+    verification: {
+      path: domainVerificationPath(id),
+      token: domainVerificationToken(MASTER_KEY, proofRow),
+    },
     expiresAt: expiresAt.toISOString(),
   });
+}
+
+async function verifyRequest(req, res, id) {
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (token.length < 32) {
+    sendJson(res, 401, { error: { code: 'CLAIM_REQUIRED', message: '缺少本机验证凭据' } });
+    return;
+  }
+  const row = await loadRequest(id);
+  if (!row || !claimMatches(row.claim_hash, token)) {
+    sendJson(res, 404, { error: { code: 'REQUEST_NOT_FOUND', message: '接入请求不存在' } });
+    return;
+  }
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    await pool.query(
+      "UPDATE enrollment_requests SET status='expired',bundle_ciphertext=NULL WHERE id=$1",
+      [id],
+    );
+    sendJson(res, 410, { error: { code: 'REQUEST_EXPIRED', message: '接入请求已过期' } });
+    return;
+  }
+  if (row.status === 'approved' || row.status === 'consumed') {
+    sendJson(res, 200, { status: row.status });
+    return;
+  }
+  if (row.status === 'provisioning') {
+    sendJson(res, 202, { status: row.status });
+    return;
+  }
+  if (row.status !== 'verifying') {
+    sendJson(res, 409, { error: { code: 'REQUEST_UNAVAILABLE', message: `接入请求状态：${row.status}` } });
+    return;
+  }
+
+  try {
+    await verifyDomainControl(row, MASTER_KEY, { timeout: PROOF_TIMEOUT_MS });
+  } catch (error) {
+    const message = String(error?.message || '域名控制验证失败').slice(0, 300);
+    await pool.query(
+      "UPDATE enrollment_requests SET error_message=$2 WHERE id=$1 AND status='verifying'",
+      [id, message],
+    );
+    sendJson(res, 409, { error: { code: 'DOMAIN_PROOF_FAILED', message } });
+    return;
+  }
+
+  const claimed = await claimProvisioningRequest(pool, id);
+  if (!claimed) {
+    sendJson(res, 202, { status: 'provisioning' });
+    return;
+  }
+  try {
+    await provisionRequest(claimed, 'automatic-domain-proof');
+    sendJson(res, 200, { status: 'approved' });
+  } catch (error) {
+    const message = String(error?.message || 'provisioning failed').slice(0, 300);
+    await pool.query(
+      "UPDATE enrollment_requests SET status='failed',bundle_ciphertext=NULL,error_message=$2 WHERE id=$1",
+      [id, message],
+    );
+    sendJson(res, error?.status || 502, {
+      error: { code: error?.code || 'PROVISIONING_FAILED', message: '域名已验证，但中央 Client 创建失败' },
+    });
+  }
 }
 
 async function consumeRequest(req, res, id) {
@@ -310,7 +568,7 @@ async function consumeRequest(req, res, id) {
       sendJson(res, 410, { error: { code: 'REQUEST_EXPIRED', message: '接入请求已过期' } });
       return;
     }
-    if (row.status === 'pending' || row.status === 'provisioning') {
+    if (row.status === 'pending' || row.status === 'verifying' || row.status === 'provisioning') {
       await client.query('ROLLBACK');
       sendJson(res, 202, { status: row.status });
       return;
@@ -322,7 +580,7 @@ async function consumeRequest(req, res, id) {
     }
     const bundle = decryptJson(row.bundle_ciphertext, MASTER_KEY);
     await client.query(
-      "UPDATE enrollment_requests SET status='consumed',consumed_at=now(),bundle_ciphertext=NULL WHERE id=$1",
+      "UPDATE enrollment_requests SET status='consumed',consumed_at=now(),management_imported_at=now(),bundle_ciphertext=NULL WHERE id=$1",
       [id],
     );
     await client.query('COMMIT');
@@ -412,30 +670,8 @@ async function approveRequest(req, res, id) {
     return;
   }
 
-  let registration;
   try {
-    registration = await registerClient(row);
-    const bundle = {
-      version: 1,
-      mode: row.mode,
-      issuer: ISSUER,
-      clientId: row.client_id,
-      clientSecret: registration.secret,
-      appOrigin: row.app_origin,
-      callbackPath: row.callback_path,
-    };
-    await pool.query(
-      `UPDATE enrollment_requests
-       SET status='approved',bundle_ciphertext=$2,registration_ciphertext=$3,
-           approved_by=$4,approved_at=now()
-       WHERE id=$1`,
-      [
-        id,
-        encryptJson(bundle, MASTER_KEY),
-        encryptJson({ token: registration.registrationAccessToken }, MASTER_KEY),
-        `${approvalActor.issuer}|${approvalActor.subject}`,
-      ],
-    );
+    await provisionRequest(row, `${approvalActor.issuer}|${approvalActor.subject}`);
     sendHtml(
       res,
       200,
@@ -445,7 +681,6 @@ async function approveRequest(req, res, id) {
        <p>此页面不会显示 Client Secret。</p>`,
     );
   } catch (error) {
-    await deleteRegisteredClient(row.client_id, registration?.registrationAccessToken);
     await pool.query(
       "UPDATE enrollment_requests SET status='failed',error_message=$2 WHERE id=$1",
       [id, String(error?.message || 'provisioning failed').slice(0, 300)],
@@ -460,24 +695,167 @@ async function approveRequest(req, res, id) {
   }
 }
 
-async function dashboard(req, res) {
-  if (!actor(req).admin) {
-    sendJson(res, 403, { error: { code: 'ADMIN_REQUIRED', message: '全局接入列表仅限管理员' } });
+function managementCsrf(currentActor, scope) {
+  return approvalCsrfToken(
+    MASTER_KEY,
+    `manage:${currentActor.issuer}:${currentActor.subject}:${scope}`,
+  );
+}
+
+function managementCsrfValid(currentActor, scope, value) {
+  return approvalCsrfMatches(
+    MASTER_KEY,
+    `manage:${currentActor.issuer}:${currentActor.subject}:${scope}`,
+    value,
+  );
+}
+
+function displayTime(value) {
+  return value
+    ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
+    : '—';
+}
+
+async function managementApi(req, res) {
+  const currentActor = await authorizeManagementActor(pool, actor(req));
+  const data = await managementData(pool, currentActor);
+  sendJson(res, 200, {
+    viewer: {
+      username: currentActor.username,
+      name: currentActor.name,
+      role: currentActor.admin ? 'founder' : 'owner',
+    },
+    ...data,
+  });
+}
+
+async function managementPage(req, res) {
+  let currentActor;
+  try {
+    currentActor = await authorizeManagementActor(pool, actor(req));
+  } catch (error) {
+    sendHtml(
+      res,
+      error?.status || 403,
+      '暂无管理权限',
+      `<h1>暂无管理权限</h1><p>${html(error.message)}</p><p class="status">完成站点自动接入并填写你的 KAI 用户名后，此处会自动出现名下站点。</p>`,
+    );
     return;
   }
-  const result = await pool.query(
-    `SELECT id,client_id,app_origin,mode,status,expires_at,created_at
-     FROM enrollment_requests
-     ORDER BY CASE WHEN status='pending' AND expires_at>now() THEN 0 ELSE 1 END, created_at DESC
-     LIMIT 30`,
-  );
-  const rows = result.rows.map(row => `<li>
-    <a href="${path(`/approve/${row.id}`)}">${html(row.client_id)} · ${html(row.app_origin)}</a>
-    <span> ${html(row.mode)} / ${html(row.status)} / ${html(new Date(row.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }))}</span>
-  </li>`).join('');
-  sendHtml(res, 200, '管理员审批中心', `<h1>KAI 管理员审批中心</h1>
-    <p>统一审批各服务器发起的一次性接入请求。普通 KAI 用户无权进入。</p>
-    <ul>${rows || '<li>暂无请求</li>'}</ul>`);
+  const data = await managementData(pool, currentActor);
+  const metrics = {
+    sites: data.sites.length,
+    owners: currentActor.admin ? data.owners.length : 1,
+    users: data.sites.some(site => site.uniqueUsers !== null)
+      ? data.sites.reduce((sum, site) => sum + (site.uniqueUsers ?? 0), 0)
+      : null,
+    logins: data.sites.some(site => site.loginCount !== null)
+      ? data.sites.reduce((sum, site) => sum + (site.loginCount ?? 0), 0)
+      : null,
+  };
+  const siteRows = data.sites.map(site => {
+    const reporting = site.reportingStatus === 'active'
+      ? '<span class="badge">实时上报</span>'
+      : site.reportingStatus === 'awaiting_first_event'
+        ? '<span class="badge muted">等待首次登录</span>'
+        : '<span class="badge muted">暂未接入统计</span>';
+    const ownerCell = currentActor.admin
+      ? `<form class="inline" method="post" action="${path(`/manage/sites/${encodeURIComponent(site.clientId)}/owner`)}">
+          <input type="hidden" name="csrf" value="${managementCsrf(currentActor, `site-owner:${site.clientId}`)}">
+          <input name="owner" value="${html(site.ownerUsername || '')}" placeholder="KAI 用户名" required>
+          <button type="submit">保存</button>
+        </form>`
+      : html(site.ownerUsername || '—');
+    return `<tr>
+      <td><strong>${html(site.appOrigin.replace(/^https:\/\//, ''))}</strong><br><code>${html(site.clientId)}</code></td>
+      <td>${site.mode === 'gateway' ? '手搓站网关' : 'New API / OIDC'}<br>${reporting}</td>
+      <td>${ownerCell}</td><td>${site.uniqueUsers ?? '—'}</td><td>${site.loginCount ?? '—'}</td><td>${html(displayTime(site.lastLoginAt))}</td>
+    </tr>`;
+  }).join('');
+  const ownerSection = currentActor.admin
+    ? `<section class="section"><h2>入驻站长</h2><p>暂停只影响管理台访问，不会中断其网站。</p>
+       <div class="table-wrap"><table><thead><tr><th>站长</th><th>状态</th><th>站点</th><th>登录用户</th><th>累计登录</th><th>操作</th></tr></thead><tbody>
+       ${data.owners.map(owner => `<tr><td><strong>${html(owner.username)}</strong><br><span class="muted">${html(owner.displayName || '尚未首次登录')}</span></td>
+         <td><span class="badge ${owner.status === 'active' ? '' : 'warn'}">${owner.status === 'active' ? '正常' : '已暂停'}</span></td>
+         <td>${owner.siteCount}</td><td>${owner.uniqueUsers ?? '—'}</td><td>${owner.loginCount ?? '—'}</td><td>
+         <form class="inline" method="post" action="${path(`/manage/owners/${encodeURIComponent(owner.username)}/status`)}">
+           <input type="hidden" name="csrf" value="${managementCsrf(currentActor, `owner-status:${owner.username}`)}">
+           <input type="hidden" name="status" value="${owner.status === 'active' ? 'suspended' : 'active'}">
+           <button class="${owner.status === 'active' ? 'danger' : ''}" type="submit">${owner.status === 'active' ? '暂停' : '恢复'}</button>
+         </form></td></tr>`).join('') || '<tr><td class="empty" colspan="6">暂无站长</td></tr>'}
+       </tbody></table></div></section>`
+    : '';
+  const requestSection = currentActor.admin
+    ? `<section class="section"><h2>最近接入记录</h2><div class="table-wrap"><table><thead><tr><th>站点</th><th>模式</th><th>状态</th><th>时间</th></tr></thead><tbody>
+       ${data.recentRequests.map(row => `<tr><td>${html(row.app_origin)}<br><code>${html(row.client_id)}</code></td><td>${html(row.mode)}</td><td><span class="badge ${['failed','expired','rejected'].includes(row.status) ? 'warn' : ''}">${html(row.status)}</span>${row.error_message ? `<br><span class="muted">${html(row.error_message)}</span>` : ''}</td><td>${html(displayTime(row.created_at))}</td></tr>`).join('') || '<tr><td class="empty" colspan="4">暂无记录</td></tr>'}
+       </tbody></table></div></section>`
+    : '';
+  sendHtml(res, 200, currentActor.admin ? 'Founder 管理台' : '站长工作台', `
+    <div class="top"><div><p class="eyebrow">KAI UNIFIED LOGIN</p><h1>${currentActor.admin ? 'Founder 管理台' : '站长工作台'}</h1>
+    <p>${html(currentActor.name || currentActor.username || 'KAI 用户')} · 数据由 KAI 服务端实时返回</p></div>
+    <div class="nav-actions"><a href="https://log.kai.com/">接入新站点</a><a href="${path('/api/manage/summary')}">查看 JSON API</a></div></div>
+    <div class="metrics"><div class="metric"><span>站点</span><strong>${metrics.sites}</strong></div><div class="metric"><span>${currentActor.admin ? '站长' : '当前身份'}</span><strong>${metrics.owners}</strong></div><div class="metric"><span>已上报用户</span><strong>${metrics.users ?? '—'}</strong></div><div class="metric"><span>已上报登录</span><strong>${metrics.logins ?? '—'}</strong></div></div>
+    <section class="section"><h2>${currentActor.admin ? '全部站点' : '我的站点'}</h2><p>人数只统计网关确认成功的真实登录；未接入上报的站点会明确标注。</p>
+    <div class="table-wrap"><table><thead><tr><th>站点</th><th>接入</th><th>站长</th><th>登录用户</th><th>累计登录</th><th>最后登录</th></tr></thead><tbody>
+    ${siteRows || '<tr><td class="empty" colspan="6">暂无站点</td></tr>'}</tbody></table></div></section>
+    ${ownerSection}${requestSection}`);
+}
+
+async function changeOwnerStatus(req, res, username) {
+  const currentActor = await authorizeManagementActor(pool, actor(req));
+  if (!currentActor.admin) throw Object.assign(new Error('仅 Founder 可以管理站长'), { status: 403 });
+  const normalized = normalizeOwnerUsername(decodeURIComponent(username), { required: true });
+  const body = await readForm(req);
+  if (!managementCsrfValid(currentActor, `owner-status:${normalized}`, body.get('csrf'))) {
+    throw Object.assign(new Error('管理页面已失效，请刷新后重试'), { status: 403 });
+  }
+  const status = body.get('status');
+  if (!['active', 'suspended'].includes(status)) throw Object.assign(new Error('站长状态无效'), { status: 400 });
+  await pool.query('UPDATE station_owners SET status=$2,updated_at=now() WHERE username=$1', [normalized, status]);
+  redirect(res, path('/manage'));
+}
+
+async function changeSiteOwner(req, res, clientId) {
+  const currentActor = await authorizeManagementActor(pool, actor(req));
+  if (!currentActor.admin) throw Object.assign(new Error('仅 Founder 可以分配站点'), { status: 403 });
+  if (!/^[a-z0-9][a-z0-9-]{1,50}$/.test(clientId)) throw Object.assign(new Error('Client ID 无效'), { status: 400 });
+  const body = await readForm(req);
+  if (!managementCsrfValid(currentActor, `site-owner:${clientId}`, body.get('csrf'))) {
+    throw Object.assign(new Error('管理页面已失效，请刷新后重试'), { status: 403 });
+  }
+  const owner = normalizeOwnerUsername(body.get('owner'), { required: true });
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query('INSERT INTO station_owners(username) VALUES($1) ON CONFLICT(username) DO NOTHING', [owner]);
+    const updated = await db.query(
+      'UPDATE managed_sites SET owner_username=$2,updated_at=now() WHERE client_id=$1 RETURNING client_id',
+      [clientId, owner],
+    );
+    if (!updated.rowCount) throw Object.assign(new Error('站点不存在'), { status: 404 });
+    await db.query('COMMIT');
+  } catch (error) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    db.release();
+  }
+  redirect(res, path('/manage'));
+}
+
+async function recordLoginEvent(req, res, clientId) {
+  try {
+    await recordSiteLoginEvent(pool, clientId, req.headers.authorization, await readJson(req));
+    securityHeaders(res);
+    res.writeHead(204);
+    res.end();
+  } catch (error) {
+    if (Number.isInteger(error?.status)) {
+      sendJson(res, error.status, { error: { code: error.code, message: error.message } });
+      return;
+    }
+    throw error;
+  }
 }
 
 async function downloadKit(req, res) {
@@ -516,9 +894,19 @@ const server = createServer(async (req, res) => {
       await requestStatus(req, res, status[1]);
       return;
     }
+    const verification = current.pathname.match(new RegExp(`^${BASE_PATH}/bootstrap/requests/([a-f0-9-]{36})/verify$`));
+    if (verification && req.method === 'POST') {
+      await verifyRequest(req, res, verification[1]);
+      return;
+    }
     const consume = current.pathname.match(new RegExp(`^${BASE_PATH}/bootstrap/requests/([a-f0-9-]{36})/consume$`));
     if (consume && req.method === 'POST') {
       await consumeRequest(req, res, consume[1]);
+      return;
+    }
+    const loginEvent = current.pathname.match(new RegExp(`^${BASE_PATH}/api/sites/([a-z0-9][a-z0-9-]{1,50})/login-events$`));
+    if (loginEvent && req.method === 'POST') {
+      await recordLoginEvent(req, res, loginEvent[1]);
       return;
     }
     const approval = current.pathname.match(new RegExp(`^${BASE_PATH}/approve/([a-f0-9-]{36})$`));
@@ -530,8 +918,26 @@ const server = createServer(async (req, res) => {
       await approveRequest(req, res, approval[1]);
       return;
     }
+    if (current.pathname === path('/api/manage/summary') && req.method === 'GET') {
+      await managementApi(req, res);
+      return;
+    }
+    if (current.pathname === path('/manage') && req.method === 'GET') {
+      await managementPage(req, res);
+      return;
+    }
+    const ownerStatus = current.pathname.match(new RegExp(`^${BASE_PATH}/manage/owners/([^/]+)/status$`));
+    if (ownerStatus && req.method === 'POST') {
+      await changeOwnerStatus(req, res, ownerStatus[1]);
+      return;
+    }
+    const siteOwner = current.pathname.match(new RegExp(`^${BASE_PATH}/manage/sites/([a-z0-9][a-z0-9-]{1,50})/owner$`));
+    if (siteOwner && req.method === 'POST') {
+      await changeSiteOwner(req, res, siteOwner[1]);
+      return;
+    }
     if ((current.pathname === BASE_PATH || current.pathname === `${BASE_PATH}/`) && req.method === 'GET') {
-      await dashboard(req, res);
+      redirect(res, path('/manage'));
       return;
     }
     sendJson(res, 404, { error: { code: 'NOT_FOUND', message: 'not found' } });
@@ -546,7 +952,7 @@ const cleanup = setInterval(() => {
   pool.query(
     `UPDATE enrollment_requests
      SET status='expired',bundle_ciphertext=NULL
-     WHERE status IN ('pending','approved') AND expires_at<=now()`,
+     WHERE status IN ('pending','verifying','provisioning','approved') AND expires_at<=now()`,
   ).catch(() => {});
 }, 60_000);
 cleanup.unref();

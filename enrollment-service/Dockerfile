@@ -6,7 +6,7 @@ WORKDIR /app
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-COPY --chown=node:node server.js lib.js ./
+COPY --chown=node:node server.js lib.js domain-proof.js service-core.js ./
 
 USER node
 EXPOSE 3000

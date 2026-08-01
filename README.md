@@ -8,7 +8,7 @@ Client、独立 Secret 和 Host-only Cookie。
 
 - 接入指导：<https://log.kai.com/>
 - 统一身份中心：<https://id.kai.com/>
-- 管理员全局接入列表：<https://id.kai.com/kai-enroll/>
+- 站长与 Founder 管理后台：<https://id.kai.com/kai-enroll/manage>
 - OIDC Discovery：<https://id.kai.com/realms/kai/.well-known/openid-configuration>
 
 ## 目录
@@ -20,7 +20,7 @@ Client、独立 Secret 和 Host-only Cookie。
 │  └─ bin/
 │     ├─ kai-enroll       # 发起/领取异机一次性接入配置
 │     └─ kai-site         # 安装 Gateway 或生成 Native OIDC 配置
-├─ enrollment-service/    # 中央审批、Client Registration 与一次性 Secret 交付
+├─ enrollment-service/    # HTTPS 域名验证、Client Registration、管理与统计
 └─ docs/
    ├─ architecture.md
    └─ acceptance.md
@@ -33,27 +33,24 @@ Client、独立 Secret 和 Host-only Cookie。
 目标服务器安装 Login Kit 后运行：
 
 ```bash
-sudo /opt/kai-login-kit/bin/kai-enroll request gateway my-site https://my-site.kai.com
+sudo /opt/kai-login-kit/bin/kai-enroll request gateway my-site https://my-site.kai.com site-owner
 ```
 
-申请会自动进入 KAI 管理员审批中心。命令同时返回一个不含 Secret 的
-`STATUS_URL`，申请人无需登录即可查看
-“已提交申请 → 已审核 → 已通过”，但不能在状态页执行审批。
-
-接入者不能自行审批；管理员核对域名和服务器归属并批准后：
+命令返回与本次请求绑定的 `VERIFICATION_PATH` 和 `VERIFICATION_TOKEN`。Agent 在目标域名的 HTTPS Nginx 临时发布精确证明后直接运行：
 
 ```bash
 sudo /opt/kai-login-kit/bin/kai-enroll complete gateway REQUEST_ID http://127.0.0.1:3000 8190
 ```
 
 Login Kit 会为 loopback 源站建立 Docker 内部中继，并从网关容器内预检源站；预检通过后才可把该域名的 Nginx 流量转到生成的本机网关。
+中央会拒绝任一非公网 DNS 地址、TLS 主机名不匹配、重定向、超时、超大响应和内容不一致；验证通过后自动开通，无需人工审批。完成后必须删除临时证明。
 
 ### New API 站
 
 先根据实际版本核对 OIDC 回调路径，再运行：
 
 ```bash
-sudo /opt/kai-login-kit/bin/kai-enroll request native my-new-api https://api.kai.com /api/oauth/oidc
+sudo /opt/kai-login-kit/bin/kai-enroll request native my-new-api https://api.kai.com /api/oauth/oidc site-owner
 sudo /opt/kai-login-kit/bin/kai-enroll complete native REQUEST_ID
 ```
 
@@ -69,6 +66,18 @@ sudo /opt/kai-login-kit/bin/kai-enroll complete native REQUEST_ID
 - 每站独立 Client、精确回调地址和 Host-only Cookie。
 - 默认关闭 implicit、direct grant、service account、device grant 和 CIBA。
 - 新用户始终是普通用户；`admin` 必须由管理员单独授予。
+- 站长身份首次以可信 `iss + sub` 绑定用户名；普通站长只能看到自己名下站点。
+- Gateway 以匿名 `SHA-256(iss + sub)` 键上报真实登录事件；每站独立上报 Token，中央只保存哈希。
+- 未接入统计的 Native/历史站点显示“统计未配置”，不会显示伪造的零值。
+
+## 版本、部署与回滚
+
+- Enrollment Service：`1.2.0`
+- Login Kit / Gateway：`1.3.6`
+
+部署前备份中央服务目录、Login Kit、引导页、Nginx 站点配置和数据库。升级后依次验证 Compose 健康、数据库迁移、公开路径、登录回跳、管理权限和匿名统计。
+
+回滚时恢复部署前目录与 Nginx 配置，并用原 Compose 文件重建旧镜像；数据库新增表和列向后兼容旧服务，默认保留以避免丢失站点归属及统计。准确的生产备份目录应记录在每次部署日志中。
 
 ## 测试
 
@@ -82,7 +91,7 @@ npm test --prefix enrollment-service
 node --check enrollment-service/server.js
 ```
 
-当前自动化测试共 21 项。生产部署前还应按
+生产部署前还应按
 [验收清单](docs/acceptance.md) 使用真实设备完成一次新游客 Passkey 注册。
 
 ## Secret 管理

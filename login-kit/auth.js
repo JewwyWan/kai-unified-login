@@ -266,7 +266,11 @@ export class AuthService {
       idleExpiresAt: now + this.idleTtlMs,
       absoluteExpiresAt: now + this.absoluteTtlMs,
     });
-    return { token, returnTo: transaction.returnTo };
+    return {
+      token,
+      returnTo: transaction.returnTo,
+      userKey: principalKey({ iss: claims.iss, sub: claims.sub }),
+    };
   }
 
   cookie(token) {

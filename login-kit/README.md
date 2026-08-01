@@ -30,7 +30,7 @@ client-id
 网关在宿主机监听的空闲端口
 ```
 
-原服务监听宿主机 `127.0.0.1:3100` 时必须照原样填写。v1.3.5 会自动建立仅 Docker 内部可达的 TCP 中继，并在报告成功前从网关容器内验证源站连通性；不要手工替换成 `host.docker.internal`。
+原服务监听宿主机 `127.0.0.1:3100` 时必须照原样填写。v1.3.6 会自动建立仅 Docker 内部可达的 TCP 中继，并在报告成功前从网关容器内验证源站连通性；不要手工替换成 `host.docker.internal`。
 
 然后把该域名的**全部公网流量**转到生成的网关端口。生成的模板位于：
 
@@ -45,14 +45,16 @@ client-id
 其他服务器不要复制 `/data/paddi` 路径，也不需要获得中央 Keycloak 的 SSH 权限。先在目标服务器安装本包，然后发起一次性接入请求：
 
 ```bash
-sudo ./bin/kai-enroll request gateway supplier https://supplier.kai.com
+sudo ./bin/kai-enroll request gateway supplier https://supplier.kai.com site-owner
 ```
 
-命令只输出不含 Secret 的 `REQUEST_ID`、管理员专用 `APPROVAL_URL` 和申请人只读 `STATUS_URL`。申请会自动进入 KAI 管理员审批中心；接入者可用状态链接查看“已提交申请 → 已审核 → 已通过”，但不能自行审批。管理员批准后在目标服务器继续：
+最后一个参数是站长的 KAI 用户名。命令输出 `REQUEST_ID`、`VERIFICATION_PATH`、`VERIFICATION_TOKEN` 和只读 `STATUS_URL`。Agent 将精确证明临时发布到目标域名的 HTTPS Nginx，`nginx -t` 通过并 reload 后直接继续，无需人工审批：
 
 ```bash
 sudo ./bin/kai-enroll complete gateway REQUEST_ID http://127.0.0.1:3100 8091
 ```
+
+`complete` 自动执行域名验证、独立 Client 开通、一次性领取和网关 attach。成功后立即移除临时证明，再次执行 `nginx -t` 和 reload。若验证失败，不会创建 Client，也不能绕过公网 DNS、TLS 主机名或精确内容检查。
 
 本机生成的领取凭据只保存在 `0600` 文件中；Client Secret 通过 HTTPS 一次性领取并直接写入目标服务器，不能显示到聊天、网页或终端日志。`complete` 会在生成 Nginx 模板前验证网关到业务源站；若旧版站点已出现 `UPSTREAM_UNAVAILABLE`，升级本包后执行：
 
@@ -72,7 +74,7 @@ sudo ./bin/kai-site verify supplier
 New API 位于其他服务器时使用：
 
 ```bash
-sudo ./bin/kai-enroll request native model-hub https://model-hub.kai.com /api/oauth/oidc
+sudo ./bin/kai-enroll request native model-hub https://model-hub.kai.com /api/oauth/oidc site-owner
 sudo ./bin/kai-enroll complete native REQUEST_ID
 ```
 
@@ -83,6 +85,8 @@ sudo ./bin/kai-enroll complete native REQUEST_ID
 ```
 
 然后在开源项目后台填写 Discovery URL、Client ID 和 Client Secret。项目原有用户、额度、API Token 和业务角色继续由项目自己管理；KAI 只负责认证。New API 的 `/v1/*` 等机器 API 仍使用自己的 Bearer Token，不能被浏览器登录重定向。
+
+Native OIDC 当前不会由 Login Kit 自动上报登录统计，管理后台会明确显示“统计未配置”，不会把未知数据展示成 `0`。
 
 ## 业务应用读取身份
 
@@ -155,6 +159,7 @@ POST /auth/backchannel-logout
 - OIDC 事务和应用会话持久化到站点独立 PostgreSQL
 - 敏感事务和 ID Token 使用 `pgcrypto` 加密
 - Backchannel logout 验签及持久 replay 防护
+- 登录成功后仅向中央上报基于 `iss + sub` 的匿名稳定键；每站独立上报 Token，失败不阻断用户登录
 - 应用会话 idle 30 分钟、absolute 8 小时
 
 ## 上线验收

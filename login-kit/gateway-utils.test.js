@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateHeaderValue } from 'node:http';
-import { identityHeaders, isPublicPath, proxyHeaders, publicPaths } from './gateway-utils.js';
+import {
+  identityHeaders,
+  isPublicPath,
+  matchesConfiguredPublicPath,
+  proxyHeaders,
+  publicPaths,
+} from './gateway-utils.js';
 
 const session = {
   owner: { iss: 'https://id.kai.com/realms/kai', sub: 'subject-1' },
@@ -80,9 +86,31 @@ test('spoofed public identity headers are removed', () => {
 });
 
 test('public path parsing rejects unsafe values', () => {
-  assert.deepEqual(publicPaths('/assets,/public,//evil,relative,/bad\\path'), ['/assets', '/public']);
+  assert.deepEqual(
+    publicPaths('/assets,/public,/kai-enroll/api/sites/*/login-events,//evil,relative,/bad\\path,/a/*/*'),
+    ['/assets', '/public', '/kai-enroll/api/sites/*/login-events'],
+  );
   assert.equal(isPublicPath('/healthz'), true);
   assert.equal(isPublicPath('/auth/login'), true);
   assert.equal(isPublicPath('/assets/app.js', ['/assets']), true);
+  assert.equal(
+    isPublicPath('/kai-enroll/api/sites/demo-web/login-events', ['/kai-enroll/api/sites/*/login-events']),
+    true,
+  );
+  assert.equal(
+    isPublicPath('/kai-enroll/api/sites/demo-web/admin', ['/kai-enroll/api/sites/*/login-events']),
+    false,
+  );
+  assert.equal(
+    matchesConfiguredPublicPath(
+      '/kai-enroll/api/sites/demo-web/login-events',
+      ['/kai-enroll/api/sites/*/login-events'],
+    ),
+    true,
+  );
+  assert.equal(
+    matchesConfiguredPublicPath('/api/me', ['/kai-enroll/api/sites/*/login-events']),
+    false,
+  );
   assert.equal(isPublicPath('/private', ['/assets']), false);
 });

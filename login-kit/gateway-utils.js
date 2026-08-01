@@ -103,16 +103,29 @@ export function wantsHtml(req) {
   return req.method === 'GET' && String(req.headers.accept || '').includes('text/html');
 }
 
+export function matchesConfiguredPublicPath(pathname, configured = []) {
+  return configured.some(prefix => {
+    if (!prefix.includes('*')) return pathname === prefix || pathname.startsWith(`${prefix}/`);
+    const expected = prefix.split('/');
+    const actual = pathname.split('/');
+    return expected.length === actual.length
+      && expected.every((segment, index) => segment === '*' ? Boolean(actual[index]) : segment === actual[index]);
+  });
+}
+
 export function isPublicPath(pathname, configured = []) {
   return pathname === '/healthz'
     || pathname.startsWith('/auth/')
     || pathname === '/api/me'
-    || configured.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+    || matchesConfiguredPublicPath(pathname, configured);
 }
 
 export function publicPaths(value) {
   return String(value || '')
     .split(',')
     .map(item => item.trim())
-    .filter(item => item.startsWith('/') && !item.startsWith('//') && !item.includes('\\'));
+    .filter(item => item.startsWith('/')
+      && !item.startsWith('//')
+      && !item.includes('\\')
+      && item.split('/').filter(segment => segment === '*').length <= 1);
 }

@@ -6,6 +6,7 @@ import { AuthError, AuthService } from './auth.js';
 import {
   identityHeaders,
   isPublicPath,
+  matchesConfiguredPublicPath,
   proxyHeaders,
   publicPaths,
   wantsHtml,
@@ -17,6 +18,8 @@ const UPSTREAM = new URL(process.env.UPSTREAM_ORIGIN || '');
 const APP_ORIGIN = new URL(process.env.APP_ORIGIN || '');
 const PUBLIC_PATHS = publicPaths(process.env.PUBLIC_PATHS);
 const MAX_FORM_BYTES = 32 * 1024;
+const MANAGEMENT_REPORT_URL = String(process.env.KAI_MANAGEMENT_REPORT_URL || '');
+const MANAGEMENT_REPORT_TOKEN = String(process.env.KAI_MANAGEMENT_REPORT_TOKEN || '');
 
 if (!['http:', 'https:'].includes(UPSTREAM.protocol) || UPSTREAM.pathname !== '/' || UPSTREAM.search || UPSTREAM.hash) {
   throw new Error('UPSTREAM_ORIGIN 必须是纯 HTTP(S) origin');
@@ -24,9 +27,47 @@ if (!['http:', 'https:'].includes(UPSTREAM.protocol) || UPSTREAM.pathname !== '/
 if (APP_ORIGIN.protocol !== 'https:' || APP_ORIGIN.pathname !== '/' || APP_ORIGIN.search || APP_ORIGIN.hash) {
   throw new Error('APP_ORIGIN 必须是纯 HTTPS origin');
 }
+if (Boolean(MANAGEMENT_REPORT_URL) !== Boolean(MANAGEMENT_REPORT_TOKEN)) {
+  throw new Error('管理统计上报地址与凭据必须同时配置');
+}
+if (MANAGEMENT_REPORT_URL) {
+  const reportUrl = new URL(MANAGEMENT_REPORT_URL);
+  if (
+    reportUrl.protocol !== 'https:'
+    || reportUrl.origin !== 'https://id.kai.com'
+    || reportUrl.pathname !== `/kai-enroll/api/sites/${encodeURIComponent(process.env.OIDC_CLIENT_ID || '')}/login-events`
+    || reportUrl.search
+    || reportUrl.hash
+  ) {
+    throw new Error('KAI_MANAGEMENT_REPORT_URL 不受信任');
+  }
+}
 
 const auth = await AuthService.fromEnv().then(service => service.init());
 const authRoute = path => `${auth.basePath}${path}`;
+
+async function reportSuccessfulLogin(userKey) {
+  if (!MANAGEMENT_REPORT_URL || !MANAGEMENT_REPORT_TOKEN) return;
+  try {
+    const response = await fetch(MANAGEMENT_REPORT_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${MANAGEMENT_REPORT_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ userKey }),
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (!response.ok) {
+      console.error(JSON.stringify({ event: 'management_report_failed', status: response.status }));
+    }
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: 'management_report_failed',
+      code: error?.cause?.code || error?.code || 'REQUEST_FAILED',
+    }));
+  }
+}
 
 function securityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -156,6 +197,7 @@ const server = createServer(async (req, res) => {
   if (current.pathname === authRoute('/auth/callback') && req.method === 'GET') {
     try {
       const result = await auth.callback(current);
+      void reportSuccessfulLogin(result.userKey);
       redirect(res, result.returnTo, auth.cookie(result.token));
     } catch (error) {
       sendError(res, error);
@@ -225,9 +267,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  const configuredPublic = PUBLIC_PATHS.some(
-    prefix => current.pathname === prefix || current.pathname.startsWith(`${prefix}/`),
-  );
+  const configuredPublic = matchesConfiguredPublicPath(current.pathname, PUBLIC_PATHS);
   if (configuredPublic) {
     proxyHttp(req, res, null);
     return;
@@ -258,9 +298,7 @@ const server = createServer(async (req, res) => {
 server.on('upgrade', async (req, socket, head) => {
   try {
     const current = new URL(req.url || '/', APP_ORIGIN);
-    const configuredPublic = PUBLIC_PATHS.some(
-      prefix => current.pathname === prefix || current.pathname.startsWith(`${prefix}/`),
-    );
+    const configuredPublic = matchesConfiguredPublicPath(current.pathname, PUBLIC_PATHS);
     const session = configuredPublic ? null : await auth.authenticate(req);
     const port = Number(UPSTREAM.port || (UPSTREAM.protocol === 'https:' ? 443 : 80));
     const connect = UPSTREAM.protocol === 'https:' ? tlsConnect : netConnect;

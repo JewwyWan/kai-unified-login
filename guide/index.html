@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="填写站点信息，生成可直接交给 AI 的 KAI 统一登录部署提示词。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230b6b4f'/%3E%3Cpath d='M19 14h9v15l14-15h11L37 31l17 19H42L28 34v16h-9z' fill='white'/%3E%3C/svg%3E">
   <title>KAI 统一登录 · AI 一键接入</title>
   <style>
     :root {
@@ -222,6 +223,42 @@
       font-size: 18px;
     }
 
+    .connected-card {
+      max-width: 760px;
+      margin: 18px auto 0;
+      padding: 18px;
+      text-align: left;
+      background: rgba(255, 255, 255, .68);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+    }
+
+    .connected-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .connected-head h2 { margin: 0; font-size: 16px; }
+    .connected-head a { color: var(--green-deep); font-size: 13px; font-weight: 750; }
+    .connected-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .connected-link {
+      min-width: 0;
+      padding: 11px 12px;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      text-decoration: none;
+    }
+    .connected-link:hover,
+    .connected-link:focus-visible { border-color: var(--green); outline: 2px solid transparent; }
+    .connected-link strong,
+    .connected-link small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .connected-link small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+
     .route-card small {
       display: block;
       color: var(--muted);
@@ -296,7 +333,7 @@
 
     .status-steps {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
       margin: 30px 0 22px;
       padding: 0;
@@ -671,6 +708,8 @@
       .fields,
       .manual-columns,
       .status-steps { grid-template-columns: 1fr; }
+      .connected-links { grid-template-columns: 1fr 1fr; }
+      .connected-head { align-items: flex-start; flex-direction: column; gap: 4px; }
       .status-meta { grid-template-columns: 1fr; gap: 2px; }
       .status-meta dd { margin-bottom: 8px; }
       .field-wide { grid-column: auto; }
@@ -698,9 +737,10 @@
           <p class="status-detail" id="status-detail">正在连接 KAI 接入中心，请稍候。</p>
 
           <ol class="status-steps" aria-label="申请进度">
-            <li class="status-step" data-status-step="1"><span>1</span><strong>已提交申请</strong></li>
-            <li class="status-step" data-status-step="2"><span>2</span><strong>已审核</strong></li>
-            <li class="status-step" data-status-step="3"><span>3</span><strong>已通过</strong></li>
+            <li class="status-step" data-status-step="1"><span>1</span><strong>已提交</strong></li>
+            <li class="status-step" data-status-step="2"><span>2</span><strong>验证域名</strong></li>
+            <li class="status-step" data-status-step="3"><span>3</span><strong>自动开通</strong></li>
+            <li class="status-step" data-status-step="4"><span>4</span><strong>已完成</strong></li>
           </ol>
 
           <dl class="status-meta" id="status-meta" hidden>
@@ -711,10 +751,7 @@
           </dl>
 
           <p class="status-refresh" id="status-refresh" role="status" aria-live="polite"></p>
-          <p class="status-note">此页面只显示申请进度，不包含 Client Secret。审批由 KAI 管理员在
-            <a href="https://id.kai.com/kai-enroll/" target="_blank" rel="noreferrer">管理员审批中心</a>
-            完成，普通申请人无需登录。
-          </p>
+          <p class="status-note">此页面只显示接入进度，不包含 Client Secret。域名验证通过后由中央自动开通，无需人工审批。</p>
         </article>
       </div>
     </section>
@@ -743,6 +780,19 @@
             <span class="route-arrow">→</span>
           </button>
         </div>
+
+        <section class="connected-card" aria-labelledby="connected-title">
+          <div class="connected-head">
+            <h2 id="connected-title">已接入 KAI 统一登录</h2>
+            <a href="https://id.kai.com/kai-enroll/manage">站长管理后台 →</a>
+          </div>
+          <div class="connected-links">
+            <a class="connected-link" href="https://pmai.kai.com/"><strong>PMAI</strong><small>pmai.kai.com</small></a>
+            <a class="connected-link" href="https://paddi.kai.com/"><strong>Paddi</strong><small>paddi.kai.com</small></a>
+            <a class="connected-link" href="https://2027.kai.com/"><strong>2027</strong><small>2027.kai.com</small></a>
+            <a class="connected-link" href="https://talentsift.kai.com/"><strong>TalentSift</strong><small>talentsift.kai.com</small></a>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -752,7 +802,7 @@
           <div class="panel-head">
             <div>
               <h2 tabindex="-1">手搓站</h2>
-              <p>三项必填；高级信息可留空，填写越完整越容易一次部署成功。</p>
+              <p>四项必填；高级信息可留空，填写越完整越容易一次部署成功。</p>
             </div>
             <button class="change-type" type="button">重新选择</button>
           </div>
@@ -769,6 +819,12 @@
               <p class="help-text" id="help-hand-origin" hidden>用户打开的网站地址，只填协议和域名，例如 https://demo.kai.com。</p>
               <input id="hand-origin" value="" placeholder="https://demo.kai.com" required inputmode="url" autocomplete="url" aria-describedby="help-hand-origin error-hand-origin">
               <p class="field-error" id="error-hand-origin" hidden></p>
+            </div>
+            <div class="field">
+              <div class="field-title"><label for="hand-owner">站长 KAI 用户名</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-owner">?</button></div>
+              <p class="help-text" id="help-hand-owner" hidden>站点归属到哪个 KAI 账号。填写登录 id.kai.com 时使用的用户名，不是邮箱，也不要填写 admin 角色。</p>
+              <input id="hand-owner" value="" placeholder="例如：kai-founder" required maxlength="64" autocomplete="username" aria-describedby="help-hand-owner error-hand-owner">
+              <p class="field-error" id="error-hand-owner" hidden></p>
             </div>
             <div class="field field-wide">
               <div class="field-title"><label for="hand-ssh">Agent 进入服务器的方式</label><button class="help" type="button" aria-expanded="false" aria-controls="help-hand-ssh">?</button></div>
@@ -810,8 +866,8 @@
           </details>
 
           <div class="form-readiness" id="hand-readiness" role="status" aria-live="polite">
-            <strong id="hand-readiness-title">还差 3 项必填信息</strong>
-            <span id="hand-readiness-detail">请填写站点名称、公网地址和 Agent 进入服务器的方式。</span>
+            <strong id="hand-readiness-title">还差 4 项必填信息</strong>
+            <span id="hand-readiness-detail">请填写站点名称、公网地址、站长 KAI 用户名和 Agent 进入服务器的方式。</span>
           </div>
           <div class="generated-output" id="hand-output" hidden>
             <div class="output-heading">
@@ -831,7 +887,7 @@
           <div class="panel-head">
             <div>
               <h2 tabindex="-1">New API 站</h2>
-              <p>三项必填；高级信息越完整，AI 越容易一次完成接入。</p>
+              <p>四项必填；高级信息越完整，AI 越容易一次完成接入。</p>
             </div>
             <button class="change-type" type="button">重新选择</button>
           </div>
@@ -848,6 +904,12 @@
               <p class="help-text" id="help-newapi-origin" hidden>用户打开的 HTTPS 地址，只填协议和域名，不加 /console 等路径。</p>
               <input id="newapi-origin" value="" placeholder="https://demo.kai.com" required inputmode="url" autocomplete="url" aria-describedby="help-newapi-origin error-newapi-origin">
               <p class="field-error" id="error-newapi-origin" hidden></p>
+            </div>
+            <div class="field">
+              <div class="field-title"><label for="newapi-owner">站长 KAI 用户名</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-owner">?</button></div>
+              <p class="help-text" id="help-newapi-owner" hidden>站点归属到哪个 KAI 账号。填写登录 id.kai.com 时使用的用户名，不是邮箱，也不要填写 admin 角色。</p>
+              <input id="newapi-owner" value="" placeholder="例如：kai-founder" required maxlength="64" autocomplete="username" aria-describedby="help-newapi-owner error-newapi-owner">
+              <p class="field-error" id="error-newapi-owner" hidden></p>
             </div>
             <div class="field field-wide">
               <div class="field-title"><label for="newapi-ssh">Agent 进入服务器的方式</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-ssh">?</button></div>
@@ -889,8 +951,8 @@
           </details>
 
           <div class="form-readiness" id="newapi-readiness" role="status" aria-live="polite">
-            <strong id="newapi-readiness-title">还差 3 项必填信息</strong>
-            <span id="newapi-readiness-detail">请填写站点名称、公网地址和 Agent 进入服务器的方式。</span>
+            <strong id="newapi-readiness-title">还差 4 项必填信息</strong>
+            <span id="newapi-readiness-detail">请填写站点名称、公网地址、站长 KAI 用户名和 Agent 进入服务器的方式。</span>
           </div>
           <div class="generated-output" id="newapi-output" hidden>
             <div class="output-heading">
@@ -912,7 +974,7 @@
   <footer>
     <div class="shell footer-inner">
       <div class="footer-links">
-        <a id="approval-center" href="https://id.kai.com/kai-enroll/" target="_blank" rel="noreferrer">管理员审批中心（需 kai-founder）</a>
+        <a href="https://id.kai.com/kai-enroll/manage">站长管理后台</a>
         <a href="#manual-guide" data-open-detail="manual-guide">需要自己操作？</a>
         <a href="#access-rules" data-open-detail="access-rules">查看接入底线</a>
         <a href="https://id.kai.com/realms/kai/.well-known/openid-configuration" target="_blank" rel="noreferrer">KAI Discovery</a>
@@ -924,15 +986,15 @@
           <div class="manual-box">
             <strong>手搓站</strong>
             <ol>
-              <li>在目标服务器安装 Login Kit，运行 <code>kai-enroll request gateway</code>。</li>
-              <li>等待 KAI 管理员在统一审批中心批准；目标机再运行 <code>kai-enroll complete gateway</code>。</li>
+              <li>在目标服务器安装 Login Kit，运行带站长用户名的 <code>kai-enroll request gateway</code>。</li>
+              <li>临时发布中央返回的 HTTPS 域名证明，再直接运行 <code>kai-enroll complete gateway</code> 自动验证并开通。</li>
               <li>让 Nginx 转到本机登录网关，验证注册、退出与公网无绕过。</li>
             </ol>
           </div>
           <div class="manual-box">
             <strong>New API 站</strong>
             <ol>
-              <li>备份数据库，运行 <code>kai-enroll request native</code> 并等待 KAI 管理员审批。</li>
+              <li>备份数据库，运行带站长用户名的 <code>kai-enroll request native</code>，发布 HTTPS 域名证明。</li>
               <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
               <li>打开 OIDC 登录和新用户注册，验证普通用户与旧 Token。</li>
             </ol>
@@ -963,8 +1025,8 @@
   <script>
     const discoveryUrl = 'https://id.kai.com/realms/kai/.well-known/openid-configuration';
     const statusApiBase = 'https://id.kai.com/kai-enroll/bootstrap/requests';
-    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.5.tar.gz';
-    const kitSha256 = 'ec99364bf926ec2e0cb90588d11c11a3f139f287d0e862dc42b2be68fabf623c';
+    const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.6.tar.gz';
+    const kitSha256 = '9576942bb707ff682966f4b35c2e2258df7df093404ee282ed5d40218fa819ca';
     const installKitCommand = `sudo bash -lc 'set -euo pipefail; archive=$(mktemp); trap "rm -f -- $archive" EXIT; curl --fail --silent --show-error --location ${kitUrl} -o "$archive"; echo "${kitSha256}  $archive" | sha256sum -c -; install -d -m 0755 /opt/kai-login-kit; tar -xzf "$archive" --strip-components=1 -C /opt/kai-login-kit; chmod 0755 /opt/kai-login-kit/bin/kai-site /opt/kai-login-kit/bin/kai-enroll'`;
 
     function value(id) {
@@ -986,15 +1048,16 @@
     function renderStatusSteps(status) {
       const completed = {
         pending: 1,
+        verifying: 1,
         provisioning: 2,
         approved: 3,
-        consumed: 3,
-        rejected: 2,
+        consumed: 4,
+        rejected: 1,
         failed: 2,
         expired: 1
       }[status] || 0;
       const errorStep = ['rejected', 'failed'].includes(status)
-        ? 3
+        ? Math.min(completed + 1, 4)
         : status === 'expired' ? 2 : 0;
       document.querySelectorAll('[data-status-step]').forEach(item => {
         const step = Number(item.dataset.statusStep);
@@ -1005,12 +1068,13 @@
 
     function renderRequestStatus(data) {
       const copy = {
-        pending: ['已提交申请', '申请已进入 KAI 管理员审批队列，请等待审核。'],
-        provisioning: ['已审核', '管理员已确认申请，正在创建本站独立的 OIDC Client。'],
-        approved: ['已通过', '管理员已通过申请，等待目标服务器上的 Agent 领取一次性配置。'],
-        consumed: ['已通过', '目标服务器已领取配置，Agent 正在或已经完成本站部署。'],
-        rejected: ['审核未通过', '管理员拒绝了本次申请，请核对域名和服务器归属后重新提交。'],
-        failed: ['审核处理失败', '中央服务未能创建本站 Client，请联系 KAI 管理员处理后重新申请。'],
+        pending: ['已提交', '这是旧版兼容申请，等待管理员应急处理。'],
+        verifying: ['正在验证域名', 'Agent 正在通过目标站点的 HTTPS 内容证明域名控制权。'],
+        provisioning: ['正在自动开通', '域名验证已通过，中央正在创建本站独立的 OIDC Client。'],
+        approved: ['已自动开通', '本站配置已就绪，等待目标服务器上的 Agent 一次性领取。'],
+        consumed: ['接入已完成', '目标服务器已领取一次性配置，Agent 正在或已经完成本站部署。'],
+        rejected: ['申请未通过', '这是旧版兼容申请的拒绝状态，请核对域名和服务器归属。'],
+        failed: ['自动开通失败', '未发放任何站点 Secret；请让 Agent 根据错误修复后重新申请。'],
         expired: ['申请已过期', '申请在有效期内未完成，请让 Agent 重新发起申请。']
       }[data.status] || ['状态暂不可用', '接入中心返回了未知状态，请稍后刷新。'];
       document.getElementById('status-title').textContent = copy[0];
@@ -1128,6 +1192,13 @@
       return '';
     }
 
+    function ownerUsernameError(input) {
+      if (!input) return '';
+      return /^[a-z0-9][a-z0-9._-]{1,63}$/i.test(input)
+        ? ''
+        : '请填写 2–64 位 KAI 用户名，只使用字母、数字、点、下划线或连字符';
+    }
+
     function setFieldError(id, message) {
       const input = document.getElementById(id);
       const error = document.getElementById(`error-${id}`);
@@ -1140,19 +1211,24 @@
     function requiredState(prefix) {
       const name = value(`${prefix}-name`);
       const origin = value(`${prefix}-origin`).replace(/\/+$/, '');
+      const owner = value(`${prefix}-owner`).toLowerCase();
       const connection = value(`${prefix}-ssh`);
       const originIssue = publicOriginError(origin);
+      const ownerIssue = ownerUsernameError(owner);
       const connectionIssue = connectionError(connection);
       setFieldError(`${prefix}-name`, name ? '' : '请填写站点名称');
       setFieldError(`${prefix}-origin`, originIssue);
+      setFieldError(`${prefix}-owner`, ownerIssue);
       setFieldError(`${prefix}-ssh`, connectionIssue);
 
       const missing = [];
       if (!name) missing.push('站点名称');
       if (!origin) missing.push('公网地址');
+      if (!owner) missing.push('站长 KAI 用户名');
       if (!connection) missing.push('Agent 连接方式');
       const invalid = [];
       if (origin && originIssue) invalid.push('公网地址');
+      if (owner && ownerIssue) invalid.push('站长 KAI 用户名');
       if (connection && connectionIssue) invalid.push('Agent 连接方式');
       return { valid: missing.length === 0 && invalid.length === 0, missing, invalid };
     }
@@ -1188,6 +1264,7 @@
       const data = {
         name: value('hand-name'),
         origin,
+        owner: value('hand-owner').toLowerCase(),
         connection: value('hand-ssh'),
         client: value('hand-client') || derivedClientId(origin, 'web'),
         stack: value('hand-stack'),
@@ -1199,10 +1276,11 @@
         ? '你已在目标服务器内运行：先确认当前服务器承载该域名，不要再发起 SSH。'
         : `使用 Agent 环境中已经配置好的凭据连接目标服务器：ssh ${shellArg(data.connection)}。`;
 
-      document.getElementById('hand-prompt').textContent = `请由你（Agent）亲自在目标服务器完成这个手搓站的 KAI 统一登录接入或修复。站长只负责提供本提示词、在审批后回复“已批准”，以及最后做一次浏览器 Passkey 验收；不要把终端命令转交给站长执行。
+      document.getElementById('hand-prompt').textContent = `请由你（Agent）亲自在目标服务器一轮完成这个手搓站的 KAI 统一登录接入或修复。不要暂停等待人工审批，也不要把终端命令转交给站长执行。
 
 站点名称：${data.name}
 公网地址：${data.origin}
+站长 KAI 用户名：${data.owner}
 Agent 进入方式：${data.connection}
 Client ID：${data.client}
 技术栈：${data.stack || '未知，请检测'}
@@ -1212,35 +1290,33 @@ Client ID：${data.client}
 
 执行责任与边界：
 1. ${enterServer}
-2. 你必须自行执行检查、安装、修复、部署和自动验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、私钥或 Secret。
+2. 你必须自行执行检查、备份、安装、域名证明、自动开通、部署、清理和验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、私钥或 Secret。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止。不要附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}，不扫描、不重启、不修改同机无关站点。
 5. 本轮只部署外层登录网关，不重写应用源码、不迁移数据库、不删除原登录。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。不要自动操作浏览器 Passkey。
 
-先执行（目标 3 分钟）：
-1. 安装或原地升级官方 Login Kit 1.3.5：${installKitCommand}
+先执行：
+1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
 2. 只读确认该域名的 Nginx/ALB 配置、真实源站 origin、现有网关状态和一个空闲网关端口；输入与服务器冲突时以服务器为准。备份即将修改的站点配置。
 3. 检查 /var/lib/kai-login/kai-login-sites/${data.client} 是否存在，然后自动选择下面唯一匹配的分支；不要为了省事重新申请 Client。
 
-分支一——已有网关目录（修复或收口，不需要重新申请、审批或领取 Secret）：
+分支一——已有网关目录（修复或收口，不重新申请或领取 Secret）：
 1. 先执行 sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}。若全部通过，只检查该域名是否已使用生成的 nginx.conf；已切换则直接进入最终验证。
 2. 若 verify 报 UPSTREAM_UNAVAILABLE，或已有报错是 UPSTREAM_UNAVAILABLE：从本站配置中只读取但不回显非敏感的 UPSTREAM_SOURCE_ORIGIN，并从 Nginx、容器、systemd 与本机监听确认真实源站。源站是 127.0.0.1/localhost 时保持原样，执行 sudo /opt/kai-login-kit/bin/kai-site repair-upstream ${shellArg(data.client)} <真实loopback源站origin>，再执行 verify。禁止改成 host.docker.internal。
 3. 若是其他错误，执行 sudo /opt/kai-login-kit/bin/kai-site logs ${shellArg(data.client)}，根据第一条明确错误做本站范围内的最小修复；不得重新 enrollment。修复后必须 verify 通过。
 4. 若网关已健康但 Nginx 尚未切换，备份本站 Nginx，使用 Login Kit 生成的 nginx.conf 替换该域名网页 location，nginx -t 通过后热加载。
 
-分支二——首次接入（目录不存在，且本对话中还没有有效 REQUEST_ID）：
-1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll request gateway ${shellArg(data.client)} ${shellArg(data.origin)}。
-2. 只返回 STATUS_URL 和“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。不要让申请人打开 APPROVAL_URL，不要读取 enrollment-state。
-3. 我回复“已批准”后，沿用本对话中的 REQUEST_ID、真实源站和端口继续，不要重新检查整台服务器，也不要重新申请。
-
-分支三——本对话已获批准并持有 REQUEST_ID：
-1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll complete gateway <REQUEST_ID> <真实源站origin> <网关端口>。loopback 源站保持原样，由 Login Kit 自动建立内部中继。
-2. complete 只有在网关容器内确认源站可访问后才算成功；失败时不切换 Nginx、不重复 consume，只用 kai-site logs 返回并修复第一条明确错误。
-3. verify 通过后，备份并仅切换该域名的 Nginx 网页流量；nginx -t 通过再热加载。
+分支二——首次接入（目录不存在）：
+1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll request gateway ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.owner)}，在当前 Agent 会话中安全保存输出的 REQUEST_ID、VERIFICATION_PATH、VERIFICATION_TOKEN 和 STATUS_URL，不回显任何本机 enrollment-state。
+2. 找到 ${data.origin} 当前实际生效的 HTTPS Nginx server 配置并先备份；只在该 server 中临时添加与 VERIFICATION_PATH 完全相等的 location，以 text/plain 返回 VERIFICATION_TOKEN。不得使用宽泛前缀，不得改动其他域名。
+3. 执行 nginx -t，通过后热加载；从公网 HTTPS 精确读取证明路径并确认内容完全一致。若 DNS 含私网/保留地址、TLS 证书不匹配、响应重定向或内容不一致，先修复，绝不绕过中央验证。
+4. 不暂停，直接执行 sudo /opt/kai-login-kit/bin/kai-enroll complete gateway <REQUEST_ID> <真实源站origin> <网关端口>。它会自动 verify → provision → consume → attach；loopback 源站保持原样。
+5. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载。若 complete 失败，不切换业务流量、不重复 consume，只修复第一条明确错误并在请求有效期内重试。
+6. 执行 kai-site verify；确认网关容器内可达源站后，备份并仅切换该域名的网页流量到生成的 Nginx 配置，nginx -t 通过再热加载。
 
 最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；未登录 HTML 跳转到 id.kai.com；/api/me 未登录为 401；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后恢复。Passkey 注册、登录和退出只留给站长做一次浏览器验收。
 
-安全：不输出 Secret、密码、私钥、Cookie、完整 Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、回滚方法、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
+安全：不输出 Secret、密码、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
     }
 
     function updateNewApi() {
@@ -1254,6 +1330,7 @@ Client ID：${data.client}
       const data = {
         name: value('newapi-name'),
         origin,
+        owner: value('newapi-owner').toLowerCase(),
         connection: value('newapi-ssh'),
         client: value('newapi-client') || derivedClientId(origin, 'oidc'),
         service: value('newapi-service'),
@@ -1265,10 +1342,11 @@ Client ID：${data.client}
         ? '你已在目标服务器内运行：先确认当前服务器承载该域名，不要再发起 SSH。'
         : `使用 Agent 环境中已经配置好的凭据连接目标服务器：ssh ${shellArg(data.connection)}。`;
 
-      document.getElementById('newapi-prompt').textContent = `请由你（Agent）亲自在目标服务器完成这个 New API 站的 KAI 统一登录接入或续接。站长只负责提供本提示词、在审批后回复“已批准”，以及最后做一次浏览器 Passkey 验收；不要把终端命令转交给站长执行。
+      document.getElementById('newapi-prompt').textContent = `请由你（Agent）亲自在目标服务器一轮完成这个 New API 站的 KAI 统一登录接入或续接。不要暂停等待人工审批，也不要把终端命令转交给站长执行。
 
 站点名称：${data.name}
 公网地址：${data.origin}
+站长 KAI 用户名：${data.owner}
 Agent 进入方式：${data.connection}
 Client ID：${data.client}
 容器或服务名：${data.service || '未知，请检测'}
@@ -1285,27 +1363,25 @@ KAI Discovery：${discoveryUrl}
 5. 只使用 New API 自带 OIDC。KAI 负责认证；New API 继续管理 Root、额度、分组、角色和 API Token。新 KAI 用户默认普通用户。
 
 先执行（目标 3 分钟）：
-1. 安装或原地升级官方 Login Kit 1.3.5：${installKitCommand}
+1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
 2. 只读确认 New API 真实版本、部署方式、官方后台入口和该版本真实 OIDC 回调路径。备份配置与数据库，确认 Root 恢复方式。
 3. 检查 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env 是否已存在，然后自动选择下面唯一匹配的分支。
 
-分支一——已有 oidc.env（续接或修复，不需要重新申请、审批或领取 Secret）：
+分支一——已有 oidc.env（续接或修复，不重新申请或领取 Secret）：
 1. 复用这个 0600 配置，只在服务器内读取所需值且绝不回显；不要再次 enrollment。
 2. 检查当前 New API 官方 OIDC 设置。未完成则通过该版本官方设置入口或受支持的本地管理接口补齐 Discovery、Client ID、Secret 与精确回调；已完成则直接验证。不得绕过官方机制直接改数据库。
 
-分支二——首次接入（oidc.env 不存在，且本对话中没有有效 REQUEST_ID）：
-1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)}。
-2. 只返回 STATUS_URL 和“接入申请已提交，正在等待 KAI 管理员审批”，然后暂停。不要让申请人自行审批，不要读取 enrollment-state。
-3. 我回复“已批准”后，沿用本对话中的 REQUEST_ID 继续；不要重新检查整台服务器，也不要重新申请。
-
-分支三——本对话已获批准并持有 REQUEST_ID：
-1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>，随后按分支一完成官方 OIDC 配置。
+分支二——首次接入（oidc.env 不存在）：
+1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)} ${shellArg(data.owner)}，在当前 Agent 会话中安全保存 REQUEST_ID、VERIFICATION_PATH、VERIFICATION_TOKEN 和 STATUS_URL。
+2. 找到 ${data.origin} 实际生效的 HTTPS Nginx server 配置并先备份；只在该 server 中临时添加与 VERIFICATION_PATH 完全相等的 location，以 text/plain 返回 VERIFICATION_TOKEN。nginx -t 通过后热加载，并从公网 HTTPS 确认精确内容。
+3. 不暂停，直接执行 sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>。它会自动 verify → provision → consume 并把 0600 OIDC 配置写到目标服务器。
+4. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载；随后按分支一完成 New API 官方 OIDC 配置。失败时不得绕过官方机制、不得直接改数据库伪造 OIDC 支持。
 
 配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
 
 最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；重启后配置保留；/v1/* 不发生浏览器 302；原 API Token 仍可用；普通新用户不能成为 Root/admin。Passkey 注册、回调和退出只留给站长做一次浏览器验收。
 
-安全：不输出 Client Secret、Root 密码、私钥、Cookie、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、自动验证、回滚方法和浏览器验收链接。`;
+安全：不输出 Client Secret、Root 密码、私钥、Cookie、claim token、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、proof 已清理、自动验证、回滚方法、STATUS_URL 和浏览器验收链接。`;
     }
 
     function chooseRoute(route, shouldScroll = true) {
@@ -1377,9 +1453,9 @@ KAI Discovery：${discoveryUrl}
       });
     });
 
-    ['hand-name', 'hand-origin', 'hand-ssh', 'hand-client', 'hand-stack', 'hand-upstream', 'hand-port', 'hand-error']
+    ['hand-name', 'hand-origin', 'hand-owner', 'hand-ssh', 'hand-client', 'hand-stack', 'hand-upstream', 'hand-port', 'hand-error']
       .forEach(id => document.getElementById(id).addEventListener('input', updateHand));
-    ['newapi-name', 'newapi-origin', 'newapi-ssh', 'newapi-client', 'newapi-service', 'newapi-callback', 'newapi-admin', 'newapi-error']
+    ['newapi-name', 'newapi-origin', 'newapi-owner', 'newapi-ssh', 'newapi-client', 'newapi-service', 'newapi-callback', 'newapi-admin', 'newapi-error']
       .forEach(id => document.getElementById(id).addEventListener('input', updateNewApi));
 
     document.getElementById('copyright-year').textContent = new Date().getFullYear();

@@ -1,6 +1,6 @@
 {
   "name": "@kai/enrollment-service",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check lib.js",
+    "check": "node --check server.js && node --check lib.js && node --check domain-proof.js && node --check service-core.js",
     "test": "node --test"
   },
   "dependencies": {

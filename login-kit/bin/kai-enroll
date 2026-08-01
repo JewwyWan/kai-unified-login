@@ -21,13 +21,13 @@ usage() {
 KAI 异机一次性接入
 
 用法：
-  kai-enroll request gateway <client-id> <https-origin>
+  kai-enroll request gateway <client-id> <https-origin> <owner-kai-username>
   kai-enroll complete gateway <request-id> <upstream-origin> <gateway-port>
-  kai-enroll request native <client-id> <https-origin> <callback-path>
+  kai-enroll request native <client-id> <https-origin> <callback-path> <owner-kai-username>
   kai-enroll complete native <request-id>
 
-request 只输出不含秘密的申请编号、管理员审批链接和申请状态链接；领取凭据保存在目标服务器的 0600 文件中。
-审批完成后运行 complete，Client Secret 会直接写入目标服务器，不会显示到终端。
+request 输出一次性 HTTPS 域名证明和状态链接；Agent 发布证明后直接运行 complete，无需人工审批。
+Client Secret 会直接写入目标服务器的 0600 文件，不会显示到终端。
 EOF
 }
 
@@ -38,32 +38,35 @@ state_file() {
 }
 
 cmd_request() {
-  [[ $# -ge 3 ]] || die "request 参数不足"
-  local mode=$1 client_id=$2 app_origin=$3 callback_path
+  [[ $# -ge 4 ]] || die "request 参数不足"
+  local mode=$1 client_id=$2 app_origin=$3 callback_path owner_username
   case "$mode" in
     gateway)
-      [[ $# -eq 3 ]] || die "用法：kai-enroll request gateway <client-id> <https-origin>"
+      [[ $# -eq 4 ]] || die "用法：kai-enroll request gateway <client-id> <https-origin> <owner-kai-username>"
       callback_path=/auth/callback
+      owner_username=$4
       ;;
     native)
-      [[ $# -eq 4 ]] || die "用法：kai-enroll request native <client-id> <https-origin> <callback-path>"
+      [[ $# -eq 5 ]] || die "用法：kai-enroll request native <client-id> <https-origin> <callback-path> <owner-kai-username>"
       callback_path=$4
+      owner_username=$5
       ;;
     *) die "mode 只能是 gateway 或 native" ;;
   esac
 
-  local claim_token claim_hash payload response request_id approval_url status_url file
+  local claim_token claim_hash payload response request_id verification_path verification_token status_url file
   claim_token=$(openssl rand -hex 32)
   claim_hash=$(printf '%s' "$claim_token" | sha256sum | cut -d' ' -f1)
-  payload=$(python3 - "$mode" "$client_id" "$app_origin" "$callback_path" "$claim_hash" <<'PY'
+  payload=$(python3 - "$mode" "$client_id" "$app_origin" "$callback_path" "$claim_hash" "$owner_username" <<'PY'
 import json,sys
-mode,client_id,origin,callback,claim_hash=sys.argv[1:]
+mode,client_id,origin,callback,claim_hash,owner_username=sys.argv[1:]
 print(json.dumps({
   "mode": mode,
   "clientId": client_id,
   "appOrigin": origin,
   "callbackPath": callback,
-  "claimHash": claim_hash
+  "claimHash": claim_hash,
+  "ownerUsername": owner_username
 }, separators=(",", ":")))
 PY
 )
@@ -79,12 +82,16 @@ import json,sys
 with open(sys.argv[1],encoding="utf-8") as handle:
     value=json.load(handle)
 print(value.get("requestId",""))
-print(value.get("approvalUrl",""))
+print(value.get("verification",{}).get("path",""))
+print(value.get("verification",{}).get("token",""))
 PY
 )
   request_id=${fields[0]:-}
-  approval_url=${fields[1]:-}
-  [[ "$request_id" =~ ^[a-f0-9-]{36}$ && "$approval_url" == https://* ]] \
+  verification_path=${fields[1]:-}
+  verification_token=${fields[2]:-}
+  [[ "$request_id" =~ ^[a-f0-9-]{36}$ \
+     && "$verification_path" == "/.well-known/kai-enroll/$request_id" \
+     && ${#verification_token} -ge 32 ]] \
     || die "中央接入服务返回无效响应"
   [[ "$STATUS_PAGE" == https://* ]] || die "申请状态页必须使用 HTTPS"
   status_url="${STATUS_PAGE%%\?*}"
@@ -107,10 +114,10 @@ PY
   unset claim_token
 
   printf 'REQUEST_ID=%s\n' "$request_id"
-  printf 'APPROVAL_URL=%s\n' "$approval_url"
+  printf 'VERIFICATION_PATH=%s\n' "$verification_path"
+  printf 'VERIFICATION_TOKEN=%s\n' "$verification_token"
   printf 'STATUS_URL=%s\n' "$status_url"
-  printf '申请已提交。APPROVAL_URL 仅供 KAI 管理员处理；接入申请人不能自行审批。\n'
-  printf '审批后继续运行：kai-enroll complete %s %s%s\n' \
+  printf '请由 Agent 在该域名临时发布上述精确路径与内容，然后直接运行：kai-enroll complete %s %s%s\n' \
     "$mode" "$request_id" \
     "$([[ "$mode" == gateway ]] && printf ' <upstream-origin> <gateway-port>' || true)"
   rm -f -- "$response"
@@ -119,7 +126,7 @@ PY
 
 cmd_complete() {
   [[ $# -ge 2 ]] || die "complete 参数不足"
-  local mode=$1 request_id=$2 file claim_token saved_mode response status bundle
+  local mode=$1 request_id=$2 file claim_token saved_mode response status bundle verify_response verification_error
   case "$mode" in
     gateway) [[ $# -eq 4 ]] || die "用法：kai-enroll complete gateway <request-id> <upstream-origin> <gateway-port>" ;;
     native) [[ $# -eq 2 ]] || die "用法：kai-enroll complete native <request-id>" ;;
@@ -141,17 +148,45 @@ PY
 
   response=$(mktemp)
   bundle=$(mktemp)
-  chmod 600 "$response" "$bundle"
-  trap 'rm -f -- "${response:-}" "${bundle:-}"' RETURN
+  verify_response=$(mktemp)
+  chmod 600 "$response" "$bundle" "$verify_response"
+  trap 'rm -f -- "${response:-}" "${bundle:-}" "${verify_response:-}"' RETURN
+  status=$(curl --silent --show-error \
+    --connect-timeout 10 --max-time 45 \
+    -o "$verify_response" -w '%{http_code}' \
+    -H "Authorization: Bearer $claim_token" \
+    -X POST "$BROKER_URL/bootstrap/requests/$request_id/verify")
+  if [[ "$status" == 202 ]]; then
+    for _ in $(seq 1 10); do
+      sleep 2
+      status=$(curl --silent --show-error \
+        --connect-timeout 10 --max-time 45 \
+        -o "$verify_response" -w '%{http_code}' \
+        -H "Authorization: Bearer $claim_token" \
+        -X POST "$BROKER_URL/bootstrap/requests/$request_id/verify")
+      [[ "$status" != 202 ]] && break
+    done
+  fi
+  if [[ "$status" != 200 ]]; then
+    verification_error=$(python3 - "$verify_response" <<'PY'
+import json,sys
+try:
+    with open(sys.argv[1],encoding="utf-8") as handle:
+        value=json.load(handle)
+    print(value.get("error",{}).get("message","域名控制验证失败"))
+except Exception:
+    print("域名控制验证失败")
+PY
+)
+    die "$verification_error"
+  fi
   status=$(curl --silent --show-error \
     --connect-timeout 10 --max-time 30 \
     -o "$response" -w '%{http_code}' \
     -H "Authorization: Bearer $claim_token" \
     -X POST "$BROKER_URL/bootstrap/requests/$request_id/consume")
   unset claim_token
-  if [[ "$status" == 202 ]]; then
-    die "该请求尚未审批，请等待 KAI 管理员在统一审批中心处理"
-  fi
+  if [[ "$status" == 202 ]]; then die "中央自动开通仍在处理中，请稍后重试 complete"; fi
   [[ "$status" == 200 ]] || die "领取一次性配置失败（HTTP $status）"
   install -m 600 "$response" "$bundle"
 
@@ -160,7 +195,7 @@ PY
     gateway) "$SCRIPT_DIR/kai-site" attach "$bundle" "$3" "$4" ;;
     native) "$SCRIPT_DIR/kai-site" attach-native "$bundle" ;;
   esac
-  rm -f -- "$file" "$bundle" "$response"
+  rm -f -- "$file" "$bundle" "$response" "$verify_response"
   trap - RETURN
   printf '一次性接入配置已领取并从临时目录删除。\n'
 }
