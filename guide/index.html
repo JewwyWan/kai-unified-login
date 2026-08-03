@@ -988,7 +988,7 @@
             <ol>
               <li>在目标服务器安装 Login Kit，运行带站长用户名的 <code>kai-enroll request gateway</code>。</li>
               <li>临时发布中央返回的 HTTPS 域名证明，再直接运行 <code>kai-enroll complete gateway</code> 自动验证并开通。</li>
-              <li>让 Nginx 转到本机登录网关，验证注册、退出与公网无绕过。</li>
+              <li>让 Nginx 转到本机登录网关，验证注册、Passkey 与用户名 + 密码 + TOTP 两条登录路径、退出与公网无绕过。</li>
             </ol>
           </div>
           <div class="manual-box">
@@ -996,7 +996,7 @@
             <ol>
               <li>备份数据库，运行带站长用户名的 <code>kai-enroll request native</code>，发布 HTTPS 域名证明。</li>
               <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
-              <li>打开 OIDC 登录和新用户注册，验证普通用户与旧 Token。</li>
+              <li>打开 OIDC 登录和新用户注册，验证 Passkey 与用户名 + 密码 + TOTP 两条路径均能回调，并验证普通用户与旧 Token。</li>
             </ol>
             <div class="warning">不要给 <code>/v1/*</code> 套浏览器登录网关，否则 API 客户端会收到 302。</div>
           </div>
@@ -1009,8 +1009,8 @@
           <ul>
             <li>永久身份使用 OIDC <code>iss + sub</code>，邮箱和用户名只作资料。</li>
             <li>每站使用独立 Client 和 Host-only Cookie，不共享 <code>.kai.com</code> Cookie。</li>
-            <li>Secret、密码、Cookie、Token 不得进入网页、聊天或公开日志。</li>
-            <li>上线前验证无绕过、可退出、普通用户无法成为 admin、重启后仍正常。</li>
+            <li>Secret、密码、TOTP 动态码、恢复码、Passkey、Cookie、Token 不得进入网页、聊天或公开日志。</li>
+            <li>上线前验证无绕过、Passkey 与用户名 + 密码 + TOTP 两条路径均可登录和退出、普通用户无法成为 admin、重启后仍正常。</li>
           </ul>
         </div>
       </details>
@@ -1290,10 +1290,10 @@ Client ID：${data.client}
 
 执行责任与边界：
 1. ${enterServer}
-2. 你必须自行执行检查、备份、安装、域名证明、自动开通、部署、清理和验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、私钥或 Secret。
+2. 你必须自行执行检查、备份、安装、域名证明、自动开通、部署、清理和验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、TOTP 动态码、恢复码、Passkey、私钥或 Secret。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止。不要附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}，不扫描、不重启、不修改同机无关站点。
-5. 本轮只部署外层登录网关，不重写应用源码、不迁移数据库、不删除原登录。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。不要自动操作浏览器 Passkey。
+5. 本轮只部署外层登录网关，不重写应用源码、不迁移数据库、不删除原登录。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。不要自动操作或索取任何浏览器登录凭据（Passkey、密码、TOTP 动态码或恢复码）；混合登录两条路径只由站长本人验收。
 
 先执行：
 1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
@@ -1314,9 +1314,9 @@ Client ID：${data.client}
 5. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载。若 complete 失败，不切换业务流量、不重复 consume，只修复第一条明确错误并在请求有效期内重试。
 6. 执行 kai-site verify；确认网关容器内可达源站后，备份并仅切换该域名的网页流量到生成的 Nginx 配置，nginx -t 通过再热加载。
 
-最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；未登录 HTML 跳转到 id.kai.com；/api/me 未登录为 401；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后恢复。Passkey 注册、登录和退出只留给站长做一次浏览器验收。
+最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；未登录 HTML 跳转到 id.kai.com；/api/me 未登录为 401；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后恢复。交互式浏览器验收只留给站长本人：①使用 Passkey 登录、回跳本站并退出；②在另一设备或无该 Passkey 的浏览器选择“尝试其他方式”，使用“用户名 + 密码 + TOTP”登录、回跳本站并退出。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。恢复码只能在已有用户名和密码验证之后替代 TOTP 这一第二因子，不能替代密码或独立登录。
 
-安全：不输出 Secret、密码、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
+安全：不输出 Secret、密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
     }
 
     function updateNewApi() {
@@ -1357,7 +1357,7 @@ KAI Discovery：${discoveryUrl}
 
 执行责任与目标：
 1. ${enterServer}
-2. 你必须自行执行检查、安装、配置和自动验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、私钥或 Secret。
+2. 你必须自行执行检查、安装、配置和自动验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、TOTP 动态码、恢复码、Passkey、私钥或 Secret。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止，不附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}；不扫描同机无关项目，不修改 New API 源码，不直接写数据库伪造 OIDC 支持。
 5. 只使用 New API 自带 OIDC。KAI 负责认证；New API 继续管理 Root、额度、分组、角色和 API Token。新 KAI 用户默认普通用户。
@@ -1379,9 +1379,9 @@ KAI Discovery：${discoveryUrl}
 
 配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
 
-最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；重启后配置保留；/v1/* 不发生浏览器 302；原 API Token 仍可用；普通新用户不能成为 Root/admin。Passkey 注册、回调和退出只留给站长做一次浏览器验收。
+最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；重启后配置保留；/v1/* 不发生浏览器 302；原 API Token 仍可用；普通新用户不能成为 Root/admin。交互式浏览器验收只留给站长本人：①使用 Passkey 登录、回调本站并退出；②在另一设备或无该 Passkey 的浏览器选择“尝试其他方式”，使用“用户名 + 密码 + TOTP”登录、回调本站并退出。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。恢复码只能在已有用户名和密码验证之后替代 TOTP 这一第二因子，不能替代密码或独立登录。
 
-安全：不输出 Client Secret、Root 密码、私钥、Cookie、claim token、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、proof 已清理、自动验证、回滚方法、STATUS_URL 和浏览器验收链接。`;
+安全：不输出 Client Secret、Root 密码、用户密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、proof 已清理、自动验证、回滚方法、STATUS_URL 和浏览器验收链接。`;
     }
 
     function chooseRoute(route, shouldScroll = true) {
