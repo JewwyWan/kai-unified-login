@@ -7,7 +7,9 @@ KAI 统一身份平台首期实现。身份服务使用 Keycloak，业务站点�
 - Realm：`kai`
 - 身份域名：`https://id.kai.com`
 - 首个客户端：TalentSift (`https://talentsift.kai.com`)
-- 普通用户认证：WebAuthn Passwordless / Passkey
+- Realm 默认认证：WebAuthn Passwordless / Passkey（`KAI Passkey Browser`）
+- 混合认证灰度：仅生产 `pmai-web` 客户端覆盖为 `KAI Hybrid Browser 20260803`，可使用 Passkey，或密码 + TOTP；TOTP 不可用时可使用一次性恢复码
+- TalentSift 与其他客户端尚未切换混合认证，仍跟随 Realm 默认流程
 - 禁用 implicit flow、password grant/direct grant、device grant 和 CIBA
 - 业务账户永久键：严格验证后的 `iss + sub`
 
@@ -21,6 +23,7 @@ Passkey 依赖稳定 HTTPS 域名。裸 IP 或 HTTP 只能用于容器健康验�
 cp .env.example .env
 chmod 600 .env
 # 为数据库、bootstrap 管理员和 TalentSift client 分别生成独立随机秘密
+node scripts/validate-realm.mjs
 node scripts/render-realm.mjs
 docker compose config
 docker compose up -d
@@ -57,24 +60,22 @@ backchannel logout:  https://talentsift.kai.com/auth/backchannel-logout
 1. 首次启动后以临时 bootstrap 管理员进入管理控制台。
 2. 创建独立实名管理员，并登记至少两枚 Passkey。
 3. 验证新管理员可登录后，删除/禁用临时 bootstrap 管理员。
-4. 普通用户由管理员预创建，首次执行 `webauthn-register-passwordless` required action。
+4. 普通用户可通过公开注册创建账号；受控注册流强制 Password Validation，并在首次流程中完成 TOTP、Passkey 与恢复码 required actions。管理员预创建的账号如分配了临时密码，还需先完成密码更新。
 5. SMTP 配置完成前，不开放无人值守的账号恢复。
 
-### 首次 Passkey enrollment
+### 混合认证与首次 enrollment
 
-没有 Passkey 的用户只能在短时维护窗口内使用一次性临时密码：
+混合流程保留 Passkey 一步登录，同时提供跨设备恢复路径：
 
 ```text
-临时切换 browserFlow=browser
-→ 用户更新临时密码
-→ 注册 Passwordless WebAuthn
-→ 新无痕窗口验证 Passkey
-→ 删除密码 credential 和服务器 enrollment 文件
-→ 恢复 browserFlow=KAI Passkey Browser
-→ 再次验证只能使用 Passkey
+输入用户名
+├─ 使用已登记 Passkey 登录
+└─ 使用密码登录 → TOTP；TOTP 不可用时使用一枚恢复码
 ```
 
-临时凭据文件必须为 `0600`，不得进入日志、聊天、截图、Realm 模板或 Git。未在新窗口完成真实 Passkey 验证前，不得删除 bootstrap 管理员或唯一可用恢复凭据。
+没有第二因素的账号会进入 OTP bootstrap；首次配置还应完成 Passkey 登记并生成恢复码。恢复码必须离线保管且每枚只能使用一次。不要在 Passkey 登记后删除密码 credential，否则会重新引入换设备后无法登录的风险。临时密码和恢复码不得进入日志、聊天、截图、Realm 模板或 Git。
+
+Realm 全局 `browserFlow` 在灰度期间必须继续保持 `KAI Passkey Browser`。生产环境仅通过 `pmai-web` 的客户端级 Browser Flow Override 指向 `KAI Hybrid Browser 20260803`；验证密码 + TOTP、Passkey、恢复码和回滚路径前，不得切换 TalentSift 或其他客户端。
 
 正式环境至少需要两名实名管理员，每名管理员至少两枚独立 Passkey；普通用户至少一枚，推荐两枚。全部管理员验证完成后才能删除或禁用 master bootstrap admin，并轮换 bootstrap secret。
 
@@ -95,7 +96,7 @@ backchannel logout:  https://talentsift.kai.com/auth/backchannel-logout
 
 ## 恢复边界
 
-当前保持 `resetPasswordAllowed=false`，SMTP 后置，不开放邮箱自助找回。用户丢失全部 Passkey 时，应由管理员人工核验身份，签发短时 enrollment，撤销旧 Passkey 和全部业务会话，再登记并验证新凭据。不得把邮箱地址当 SMTP 密码，也不得通过业务站点收集 KAI 密码。
+当前保持 `resetPasswordAllowed=false`，SMTP 后置，不开放邮箱自助找回。Passkey 不在当前设备时，灰度客户端可使用密码 + TOTP；TOTP 不可用时使用一枚离线恢复码。只有在密码、TOTP、Passkey 和恢复码全部不可用时，才由管理员人工核验身份，撤销旧凭据和全部业务会话，再登记并验证新凭据。不得把邮箱地址当 SMTP 密码，也不得通过业务站点收集 KAI 密码。
 
 ## 备份
 
@@ -112,3 +113,5 @@ docker compose exec -T keycloak-db pg_dump -U "$KC_DB_USER" -d "$KC_DB_NAME" -Fc
 ## 下一站点接入
 
 每个站点必须使用独立 Client ID、Client Secret、精确 Redirect URI 和 Web Origin。禁止通配符回调，业务表只保存 `iss + sub`，不得以邮箱作为永久主键。
+
+新客户端不会因 Realm 中存在混合流程而自动切换。完成单客户端测试、备份和回滚演练后，才能为该客户端单独设置 Browser Flow Override；不得直接修改 Realm 全局 `browserFlow` 扩大灰度范围。

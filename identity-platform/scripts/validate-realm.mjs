@@ -1,14 +1,175 @@
 import { readFile } from 'node:fs/promises';
 
-const path = process.argv[2] || new URL('../keycloak/import/kai-realm.json', import.meta.url);
+const inputPath = process.argv[2];
+const path = inputPath || new URL('../keycloak/import/kai-realm.json', import.meta.url);
+const templateMode = !inputPath;
 const text = await readFile(path, 'utf8');
-if (/\$\{[^}]+\}/.test(text)) throw new Error('Realm 文件仍包含未渲染占位符');
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function same(actual, expected, message) {
+  assert(JSON.stringify(actual) === JSON.stringify(expected), message);
+}
+
+const placeholders = [...text.matchAll(/\$\{([^}]+)\}/g)].map(match => match[1]);
+if (templateMode) {
+  const allowed = new Set(['TALENTSIFT_CLIENT_SECRET', 'TALENTSIFT_ORIGIN']);
+  assert(placeholders.every(name => allowed.has(name)), 'Realm 模板包含未知占位符');
+} else {
+  assert(placeholders.length === 0, '渲染后的 Realm 文件仍包含占位符');
+}
+
 const realm = JSON.parse(text);
-if (realm.realm !== 'kai') throw new Error('Realm 必须为 kai');
+assert(realm.realm === 'kai', 'Realm 必须为 kai');
+assert(realm.enabled === true, 'Realm 必须启用');
+assert(realm.registrationAllowed === true, '必须开放受控公共注册');
+assert(realm.resetPasswordAllowed === false, '不得开放邮箱密码重置');
+assert(realm.verifyEmail === false, 'SMTP 完成前不得强制邮箱验证');
+assert(realm.sslRequired === 'external', '外部访问必须使用 TLS');
+
+const passwordPolicy = 'length(12) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1) and notUsername and notEmail and passwordHistory(5)';
+assert(realm.passwordPolicy === passwordPolicy, '密码策略与生产基线不一致');
+for (const [field, expected] of Object.entries({
+  bruteForceProtected: true,
+  permanentLockout: false,
+  maxFailureWaitSeconds: 900,
+  waitIncrementSeconds: 60,
+  failureFactor: 10
+})) {
+  assert(realm[field] === expected, `爆破防护字段 ${field} 配置不正确`);
+}
+
 const client = realm.clients?.find(item => item.clientId === 'talentsift');
-if (!client) throw new Error('缺少 talentsift client');
-if (!client.standardFlowEnabled || client.implicitFlowEnabled || client.directAccessGrantsEnabled || client.serviceAccountsEnabled) throw new Error('TalentSift grant 配置不安全');
-if (client.attributes?.['pkce.code.challenge.method'] !== 'S256') throw new Error('TalentSift 必须强制 PKCE S256');
-if (client.redirectUris?.length !== 1 || !client.redirectUris[0].endsWith('/auth/callback')) throw new Error('TalentSift callback 必须精确配置');
-if (client.attributes?.['post.logout.redirect.uris']?.includes('*')) throw new Error('退出回调不能使用通配符');
-console.log('realm valid');
+assert(client, '缺少 talentsift client');
+assert(client.enabled === true, 'TalentSift client 必须启用');
+assert(client.clientAuthenticatorType === 'client-secret' && client.publicClient === false, 'TalentSift 必须使用 confidential client');
+assert(client.standardFlowEnabled === true, 'TalentSift 必须启用 Authorization Code flow');
+for (const field of ['implicitFlowEnabled', 'directAccessGrantsEnabled', 'serviceAccountsEnabled']) {
+  assert(client[field] === false, `TalentSift ${field} 必须禁用`);
+}
+assert(client.frontchannelLogout === false, 'TalentSift 不得依赖 front-channel logout');
+assert(client.attributes?.['pkce.code.challenge.method'] === 'S256', 'TalentSift 必须强制 PKCE S256');
+assert(client.attributes?.['oauth2.device.authorization.grant.enabled'] === 'false', 'TalentSift device grant 必须禁用');
+assert(client.attributes?.['oidc.ciba.grant.enabled'] === 'false', 'TalentSift CIBA 必须禁用');
+
+const origin = templateMode ? '${TALENTSIFT_ORIGIN}' : client.rootUrl;
+if (templateMode) {
+  assert(client.secret === '${TALENTSIFT_CLIENT_SECRET}', '模板必须仅使用 TalentSift secret 占位符');
+} else {
+  assert(typeof client.secret === 'string' && client.secret.length >= 32, '渲染后的 TalentSift secret 长度不足');
+  const parsedOrigin = new URL(origin);
+  assert(parsedOrigin.protocol === 'https:' && parsedOrigin.origin === origin, 'TalentSift origin 必须是无路径的 HTTPS origin');
+}
+assert(client.rootUrl === origin && client.baseUrl === origin, 'TalentSift rootUrl/baseUrl 必须精确等于 origin');
+same(client.redirectUris, [`${origin}/auth/callback`], 'TalentSift callback 必须是唯一精确地址');
+same(client.webOrigins, [origin], 'TalentSift web origin 必须是唯一精确地址');
+assert(client.attributes?.['post.logout.redirect.uris'] === `${origin}/auth/logged-out`, 'TalentSift post logout 地址不精确');
+assert(client.attributes?.['backchannel.logout.url'] === `${origin}/auth/backchannel-logout`, 'TalentSift backchannel logout 地址不精确');
+assert(client.attributes?.['backchannel.logout.session.required'] === 'true', 'TalentSift backchannel logout 必须携带会话');
+const endpointValues = [
+  ...client.redirectUris,
+  ...client.webOrigins,
+  client.attributes['post.logout.redirect.uris'],
+  client.attributes['backchannel.logout.url']
+];
+assert(endpointValues.every(value => !value.includes('*')), 'TalentSift 回调、Origin 和退出地址不得使用通配符');
+
+const actionSpecs = [
+  ['CONFIGURE_TOTP', true, 10],
+  ['webauthn-register-passwordless', true, 20],
+  ['UPDATE_PASSWORD', false, 30],
+  ['VERIFY_EMAIL', false, 50],
+  ['delete_account', false, 60],
+  ['CONFIGURE_RECOVERY_AUTHN_CODES', true, 120]
+];
+const actions = new Map((realm.requiredActions || []).map(action => [action.alias, action]));
+assert(actions.size === (realm.requiredActions || []).length, 'Required Action alias 重复');
+for (const [alias, defaultAction, priority] of actionSpecs) {
+  const action = actions.get(alias);
+  assert(action, `缺少 Required Action: ${alias}`);
+  assert(action.providerId === alias && action.enabled === true, `${alias} provider 或启用状态不正确`);
+  assert(action.defaultAction === defaultAction && action.priority === priority, `${alias} 默认状态或优先级不正确`);
+}
+
+const flows = realm.authenticationFlows || [];
+const flowMap = new Map(flows.map(flow => [flow.alias, flow]));
+assert(flowMap.size === flows.length, 'Authentication Flow alias 重复');
+for (const flow of flows) {
+  const priorities = (flow.authenticationExecutions || []).map(execution => execution.priority);
+  assert(new Set(priorities).size === priorities.length, `${flow.alias} execution priority 重复`);
+  assert(priorities.every((priority, index) => index === 0 || priorities[index - 1] < priority), `${flow.alias} execution 未按 priority 排序`);
+  for (const execution of flow.authenticationExecutions || []) {
+    if (execution.flowAlias) assert(flowMap.has(execution.flowAlias), `${flow.alias} 引用了不存在的子流程 ${execution.flowAlias}`);
+  }
+}
+
+function checkFlow(alias, topLevel, specs) {
+  const flow = flowMap.get(alias);
+  assert(flow, `缺少认证流程 ${alias}`);
+  assert(flow.topLevel === topLevel && flow.builtIn === false, `${alias} 层级或 builtIn 状态不正确`);
+  assert(flow.authenticationExecutions?.length === specs.length, `${alias} execution 数量不正确`);
+  specs.forEach((spec, index) => {
+    const execution = flow.authenticationExecutions[index];
+    const [authenticator, requirement, priority, flowAlias = null, configAlias = null] = spec;
+    assert((execution.authenticator || null) === authenticator, `${alias}[${index}] authenticator 不正确`);
+    assert(execution.requirement === requirement && execution.priority === priority, `${alias}[${index}] requirement/priority 不正确`);
+    assert((execution.flowAlias || null) === flowAlias, `${alias}[${index}] flowAlias 不正确`);
+    assert((execution.authenticatorConfig || null) === configAlias, `${alias}[${index}] authenticatorConfig 不正确`);
+  });
+}
+
+checkFlow('KAI Passkey Browser', true, [
+  ['auth-cookie', 'ALTERNATIVE', 10],
+  ['webauthn-authenticator-passwordless', 'ALTERNATIVE', 20]
+]);
+checkFlow('KAI Hybrid Browser 20260803', true, [
+  ['auth-cookie', 'ALTERNATIVE', 10],
+  [null, 'ALTERNATIVE', 20, 'KAI Hybrid Forms 20260803']
+]);
+checkFlow('KAI Hybrid Forms 20260803', false, [
+  ['auth-username-form', 'REQUIRED', 10],
+  [null, 'REQUIRED', 20, 'KAI Hybrid Authentication 20260803']
+]);
+checkFlow('KAI Hybrid Authentication 20260803', false, [
+  ['webauthn-authenticator-passwordless', 'ALTERNATIVE', 10],
+  [null, 'ALTERNATIVE', 20, 'KAI Hybrid Password OTP 20260803']
+]);
+checkFlow('KAI Hybrid Password OTP 20260803', false, [
+  ['auth-password-form', 'REQUIRED', 10],
+  [null, 'CONDITIONAL', 20, 'KAI Hybrid Configured 2FA 20260803'],
+  [null, 'CONDITIONAL', 30, 'KAI Hybrid OTP Bootstrap 20260803']
+]);
+checkFlow('KAI Hybrid Configured 2FA 20260803', false, [
+  ['conditional-user-configured', 'REQUIRED', 10],
+  ['auth-otp-form', 'ALTERNATIVE', 20],
+  ['auth-recovery-authn-code-form', 'ALTERNATIVE', 30]
+]);
+checkFlow('KAI Hybrid OTP Bootstrap 20260803', false, [
+  ['conditional-sub-flow-executed', 'REQUIRED', 10, null, 'kai-hybrid-no-2fa-20260803'],
+  ['auth-otp-form', 'REQUIRED', 20]
+]);
+checkFlow('KAI Passkey Registration', true, [
+  ['registration-page-form', 'REQUIRED', 10, 'KAI Passkey Registration registration form']
+]);
+checkFlow('KAI Passkey Registration registration form', false, [
+  ['registration-user-creation', 'REQUIRED', 20],
+  ['registration-password-action', 'REQUIRED', 50],
+  ['registration-recaptcha-action', 'DISABLED', 60],
+  ['registration-terms-and-conditions', 'DISABLED', 70]
+]);
+
+assert(realm.browserFlow === 'KAI Passkey Browser', 'Realm 全局 browserFlow 不得在灰度期间切换');
+assert(realm.registrationFlow === 'KAI Passkey Registration', '注册流程绑定不正确');
+for (const item of realm.clients || []) {
+  const override = item.authenticationFlowBindingOverrides?.browser;
+  if (item.clientId !== 'pmai-web') assert(override !== 'KAI Hybrid Browser 20260803', `${item.clientId} 不得提前切换混合认证`);
+}
+
+const configs = new Map((realm.authenticatorConfig || []).map(config => [config.alias, config.config]));
+const no2fa = configs.get('kai-hybrid-no-2fa-20260803');
+assert(no2fa?.flow_to_check === 'KAI Hybrid Configured 2FA 20260803', 'no-2FA 条件检查流程不正确');
+assert(no2fa?.check_result === 'not-executed', 'no-2FA 条件检查结果不正确');
+
+console.log(`realm valid (${templateMode ? 'template' : 'rendered'})`);
