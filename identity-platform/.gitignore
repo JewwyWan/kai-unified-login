@@ -1,0 +1,8 @@
+.env
+*.env
+!*.env.example
+backups/
+keycloak/import/*.rendered.json
+build/
+*.tar.gz
+.DS_Store

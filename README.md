@@ -21,6 +21,7 @@ Client、独立 Secret 和 Host-only Cookie。
 │     ├─ kai-enroll       # 发起/领取异机一次性接入配置
 │     └─ kai-site         # 安装 Gateway 或生成 Native OIDC 配置
 ├─ enrollment-service/    # HTTPS 域名验证、Client Registration、管理与统计
+├─ identity-platform/     # Keycloak、PostgreSQL、Realm 模板与反向代理配置
 └─ docs/
    ├─ architecture.md
    └─ acceptance.md
@@ -74,6 +75,7 @@ sudo /opt/kai-login-kit/bin/kai-enroll complete native REQUEST_ID
 
 - Enrollment Service：`1.2.0`
 - Login Kit / Gateway：`1.3.6`
+- Identity Platform：首期可恢复配置快照
 
 部署前备份中央服务目录、Login Kit、引导页、Nginx 站点配置和数据库。升级后依次验证 Compose 健康、数据库迁移、公开路径、登录回跳、管理权限和匿名统计。
 
@@ -89,6 +91,11 @@ npm run check --prefix login-kit
 npm ci --prefix enrollment-service
 npm test --prefix enrollment-service
 node --check enrollment-service/server.js
+
+# 提供本机环境变量并先渲染模板后，再验证生成物：
+node identity-platform/scripts/render-realm.mjs
+node identity-platform/scripts/validate-realm.mjs \
+  identity-platform/build/realm/kai-realm.json
 ```
 
 生产部署前还应按
@@ -103,5 +110,11 @@ node --check enrollment-service/server.js
 - `/var/lib/kai-login/**/oidc.env`
 - `/var/lib/kai-login/**/secrets.env`
 
+`identity-platform/keycloak/import/*.rendered.json` 也属于本机生成物，可能包含真实 Client Secret，必须保持在 Git 之外。仓库只提交带占位符的 Realm 模板。
+
 中央 Initial Access Token 默认有效 30 天、最多创建 100 个 Client，可在中央
 服务器运行 `enrollment-service/rotate-initial-access-token.sh` 轮换。
+
+## 历史归档
+
+主分支保留 2026-07-31 起的真实开发提交，不做覆盖式重写。服务器遗留的 Login Kit `1.0.0`–`1.3.0` 发布包经过 SHA-256 校验后，按版本重建在 `archive/login-kit-history` 分支，并以 `login-kit-v*` 标签定位。该归档分支用于恢复旧版本，不应直接合并回主分支。
