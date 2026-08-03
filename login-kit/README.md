@@ -38,7 +38,7 @@ client-id
 /var/lib/kai-login/kai-login-sites/supplier/nginx.conf
 ```
 
-完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/登录，可选择 Passkey 或用户名 + 密码 + TOTP。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
+完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/登录。完成单客户端灰度的站点可使用已有 Passkey 直接登录，或使用邮箱/用户名 + 密码直接登录；当前生产仅 PMAI 启用该流程，其他 Client 不会自动切换。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
 
 ### 网站在其他服务器
 
@@ -161,21 +161,22 @@ POST /auth/backchannel-logout
 - Backchannel logout 验签及持久 replay 防护
 - 登录成功后仅向中央上报基于 `iss + sub` 的匿名稳定键；每站独立上报 Token，失败不阻断用户登录
 - 应用会话 idle 30 分钟、absolute 8 小时
-- KAI 浏览器登录支持 Passkey，或用户名 + 密码 + TOTP；恢复码只能在密码验证后替代 TOTP，不能替代密码或独立登录
+- PMAI 灰度浏览器登录支持 Passkey，或邮箱/用户名 + 密码，两种方式成功后都直接完成登录
+- 新用户注册必须填写邮箱和密码，邮箱作为新账号标识且不再强制另填用户名；Passkey 可选，普通用户不得被强制配置 TOTP、恢复码或 Authenticator App
 
 ## 上线验收
 
 每个站点必须逐项确认：
 
 1. 公网访问自动 302 到 `id.kai.com`。
-2. 新用户可以注册 KAI 账号，并分别使用 Passkey 与用户名 + 密码 + TOTP 登录、回跳和退出。
+2. 新用户使用邮箱和密码注册，邮箱作为新账号标识；不登记 Passkey 也能完成注册和后续密码登录。
 3. 未显式授权角色的用户只能得到普通 `user`，不能获得 `admin`。
 4. `/api/me` 只返回安全资料和角色。
 5. 原业务收到正确的 `X-KAI-Issuer`、`X-KAI-Subject` 和角色。
 6. 直接访问原业务公网地址不可绕过网关。
 7. 重启 gateway 后有效会话仍存在。
 8. 本地退出和 KAI 全局退出有效。
-9. 恢复码只能在用户名和密码验证后替代 TOTP 这一第二因子，不能替代密码或独立登录。
+9. 已有 Passkey 可直接登录；在另一浏览器或设备上使用邮箱/用户名 + 密码也可直接登录，两条路径后均不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 登记。
 10. 不在日志、Git、截图或工单中展示 `secrets.env`、密码、TOTP 动态码、恢复码或 Passkey。
 
 ## 文件位置

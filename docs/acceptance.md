@@ -25,13 +25,13 @@
 - [ ] 使用未登录、没有旧 Cookie 的真实设备打开目标站。
 - [ ] 自动跳转到 `id.kai.com`。
 - [ ] “Register” 可创建新的普通 KAI Account。
-- [ ] 注册过程中设置密码、配置 TOTP，并至少登记一枚 Passkey，确保两条登录路径均可用。
+- [ ] 注册表单必须要求邮箱和符合策略的密码，邮箱作为新账号标识且不再强制另填用户名；Passkey 登记为可选项，并且可以安全跳过。
 - [ ] 完成后回到最初访问的目标站。
 - [ ] `/api/me` 中 `iss + sub` 稳定，用户默认为普通 `user`。
 - [ ] 新游客不能自行获得 `admin` 或 Root。
-- [ ] 退出后目标站会话失效；使用刚创建的 Passkey 可以再次登录、回跳并退出。
-- [ ] 在另一设备或无该 Passkey 的浏览器选择“尝试其他方式”，使用用户名 + 密码 + TOTP 可以登录、回跳并退出。
-- [ ] 恢复码仍要求先验证用户名和密码，只能一次性替代 TOTP 这一第二因子，不能替代密码或独立登录。
+- [ ] 退出后目标站会话失效；已登记 Passkey 的用户可以用 Passkey 直接登录、回跳并退出，成功后不出现额外设置页面。
+- [ ] 在另一设备或无该 Passkey 的浏览器直接输入邮箱或用户名 + 密码，可以登录、回跳并退出。
+- [ ] Passkey 与密码两条路径都不得要求 TOTP、恢复码、Authenticator App，也不得强制登记或重新登记 Passkey。
 - [ ] 重启网关后会话策略仍正常。
 
 ## 当前验证记录
@@ -46,8 +46,8 @@
 - 线上 v1.3.4 状态闭环：CLI 输出 `STATUS_URL`，公开接口仅允许 `log.kai.com` 跨域读取，页面实时显示 `pending → approved → consumed`：通过。
 - v1.3.5 loopback 上游：自动内部中继，网关容器视角预检通过后才允许切换 Nginx；隔离站点代理请求返回 200，旧站可用 `repair-upstream` 原地修复：通过。
 - 状态页：已提交、已审核、已通过、拒绝、失败、过期文案与 390px 移动视口：通过。
-- 原 Passkey-only 基线的匿名注册表单、普通用户创建和强制 Passkey 注册步骤：历史验证通过；切换混合认证后须按上方清单重新验收。
-- 真实设备的新游客注册，以及 Passkey、用户名 + 密码 + TOTP 两条路径的登录、最终回跳和退出：需人工执行验收。
+- 原 Passkey-only 基线的匿名注册表单、普通用户创建和强制 Passkey 注册步骤：仅为历史记录，不再作为当前验收标准。
+- 真实设备的新游客注册，以及 Passkey、邮箱/用户名 + 密码两条直达路径的登录、最终回跳和退出：需人工执行验收。
 
 ## 2026-08-01 v1.3.6 生产验收记录
 
@@ -58,12 +58,14 @@
 - 线上容器：中央 Broker/Gateway 与 `pmai`、`paddi`、`2027` 三个站点网关均为 healthy，网关镜像统一为 v1.3.6。
 - 线上链接：`pmai.kai.com`、`paddi.kai.com`、`2027.kai.com`、`talentsift.kai.com` 登录入口均可达，并已显示在 `log.kai.com` 首页卡片。
 - v1.3.6 安装包 SHA-256：`9576942bb707ff682966f4b35c2e2258df7df093404ee282ed5d40218fa819ca`；生产下载与指南公布值一致。
-- 真实新用户注册、Passkey 与用户名 + 密码 + TOTP 两条登录路径，以及站长本人首次进入管理页，仍需要由本人完成交互式浏览器验收。
+- 真实新用户使用邮箱和密码注册，Passkey 与邮箱/已有用户名 + 密码两条直达登录路径，以及站长本人首次进入管理页，仍需要由本人完成交互式浏览器验收。
 
-## 2026-08-03 PMAI 混合认证生产验收记录
+## 2026-08-03 PMAI 认证纠偏生产验收记录
 
-- `pmai-web` 已通过客户端级 Browser Flow Override 启用混合认证；Realm 全局仍绑定旧流程，其他现有 Client 未随本次变更切换。
-- 受控临时用户的浏览器 E2E 已验证 Passkey、用户名 + 密码 + TOTP、用户名 + 密码 + 一次性恢复码三条路径；每次登录后 `/api/me` 为 200，退出端点完成后为 401。
-- 4 个已有 Passkey 用户已加入密码、TOTP 和恢复码补全动作；1 个完全没有凭据的人工账号保持未修改，需由账号本人或管理员另行处置。
-- 生产最终只读审计已验证 Realm 安全设置、Required Actions、混合流程结构、注册密码校验、PMAI Client 安全配置、用户迁移、客户端绑定、线上指南哈希和服务健康状态。
-- 临时 Keycloak 用户、PMAI 会话、远程脚本和本地测试凭据已清理。真实 Edge/Chrome 或换机后的 Passkey 可见性仍取决于实际凭据提供方；本次修复提供的是安全备用登录路径，不承诺把设备绑定 Passkey 自动同步到另一浏览器或设备。
+- `pmai-web` 的客户端级 Browser Flow Override 已切换到 `KAI Passkey Password Browser 20260803`；Realm 全局仍绑定 `KAI Passkey Browser`，其他 Client 未切换。
+- Keycloak 26.3.1 已以 `passkeys:v1` 功能启动，运行时 `PASSKEYS enabled=true`；Realm 的 `webAuthnPolicyPasswordlessPasskeysEnabled=true`，登录首页显式提供 Passkey 入口并保留邮箱/用户名输入。
+- 受控 Chrome/Edge E2E 已全部通过：邮箱和密码注册直达、可选登记 Passkey、Passkey 直达、Chrome 密码直达、Edge 无 Passkey 时密码直达。每次成功登录后 `/api/me` 为 200，退出后为 401。
+- 上述每条成功路径均检查 URL 历史，不存在 `/login-actions/required-action`；没有出现 Mobile Authenticator、TOTP、恢复码或强制 Passkey 配置页面。
+- `CONFIGURE_TOTP` 与 `CONFIGURE_RECOVERY_AUTHN_CODES` 已禁用且不是默认动作；`webauthn-register-passwordless` 保持可用但不是默认动作。历史强制动作已从受影响用户移除，没有删除任何现有凭据。
+- 新用户注册必须填写邮箱和密码，邮箱作为账号标识且不再强制另填用户名；不登记 Passkey 仍可完成注册。真实换机后的 Passkey 可见性仍取决于凭据提供方，但密码路径独立且同等有效，不依赖 Passkey 同步。
+- 4 个历史 Passkey-only 账号仍没有用户本人知晓的密码；不得为其静默生成密码或重新添加阻断式 `UPDATE_PASSWORD`。账号本人应在仍可使用 Passkey 时，从 KAI Account 的“Signing in”页面自愿设置自己的密码。

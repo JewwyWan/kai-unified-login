@@ -6,6 +6,7 @@
   "resetPasswordAllowed": false,
   "rememberMe": true,
   "loginWithEmailAllowed": true,
+  "registrationEmailAsUsername": true,
   "duplicateEmailsAllowed": false,
   "verifyEmail": false,
   "bruteForceProtected": true,
@@ -36,13 +37,14 @@
   "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
   "webAuthnPolicyPasswordlessCreateTimeout": 60,
   "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": true,
+  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
   "requiredActions": [
     {
       "alias": "CONFIGURE_TOTP",
       "name": "Configure OTP",
       "providerId": "CONFIGURE_TOTP",
-      "enabled": true,
-      "defaultAction": true,
+      "enabled": false,
+      "defaultAction": false,
       "priority": 10,
       "config": {}
     },
@@ -51,7 +53,7 @@
       "name": "Webauthn Register Passwordless",
       "providerId": "webauthn-register-passwordless",
       "enabled": true,
-      "defaultAction": true,
+      "defaultAction": false,
       "priority": 20,
       "config": {}
     },
@@ -86,8 +88,8 @@
       "alias": "CONFIGURE_RECOVERY_AUTHN_CODES",
       "name": "Configure Recovery Authentication Codes",
       "providerId": "CONFIGURE_RECOVERY_AUTHN_CODES",
-      "enabled": true,
-      "defaultAction": true,
+      "enabled": false,
+      "defaultAction": false,
       "priority": 120,
       "config": {}
     }
@@ -160,8 +162,8 @@
       ]
     },
     {
-      "alias": "KAI Hybrid Browser 20260803",
-      "description": "Passkey or password plus TOTP with recovery-code fallback",
+      "alias": "KAI Passkey Password Browser 20260803",
+      "description": "Passkey or username/email plus password, with no mandatory second factor",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
@@ -179,13 +181,13 @@
           "requirement": "ALTERNATIVE",
           "priority": 20,
           "userSetupAllowed": false,
-          "flowAlias": "KAI Hybrid Forms 20260803",
+          "flowAlias": "KAI Passkey Password Forms 20260803",
           "autheticatorFlow": true
         }
       ]
     },
     {
-      "alias": "KAI Hybrid Forms 20260803",
+      "alias": "KAI Passkey Password Forms 20260803",
       "description": "Username selection followed by alternative authentication methods",
       "providerId": "basic-flow",
       "topLevel": false,
@@ -204,14 +206,14 @@
           "requirement": "REQUIRED",
           "priority": 20,
           "userSetupAllowed": false,
-          "flowAlias": "KAI Hybrid Authentication 20260803",
+          "flowAlias": "KAI Passkey Password Authentication 20260803",
           "autheticatorFlow": true
         }
       ]
     },
     {
-      "alias": "KAI Hybrid Authentication 20260803",
-      "description": "Choose Passkey or password with a second factor",
+      "alias": "KAI Passkey Password Authentication 20260803",
+      "description": "Choose Passkey or password as equivalent authentication methods",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -229,14 +231,14 @@
           "requirement": "ALTERNATIVE",
           "priority": 20,
           "userSetupAllowed": false,
-          "flowAlias": "KAI Hybrid Password OTP 20260803",
+          "flowAlias": "KAI Password Authentication 20260803",
           "autheticatorFlow": true
         }
       ]
     },
     {
-      "alias": "KAI Hybrid Password OTP 20260803",
-      "description": "Password authentication followed by OTP or a recovery code",
+      "alias": "KAI Password Authentication 20260803",
+      "description": "Password-only alternative with no mandatory second factor",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -248,87 +250,12 @@
           "priority": 10,
           "userSetupAllowed": false,
           "autheticatorFlow": false
-        },
-        {
-          "authenticatorFlow": true,
-          "requirement": "CONDITIONAL",
-          "priority": 20,
-          "userSetupAllowed": false,
-          "flowAlias": "KAI Hybrid Configured 2FA 20260803",
-          "autheticatorFlow": true
-        },
-        {
-          "authenticatorFlow": true,
-          "requirement": "CONDITIONAL",
-          "priority": 30,
-          "userSetupAllowed": false,
-          "flowAlias": "KAI Hybrid OTP Bootstrap 20260803",
-          "autheticatorFlow": true
-        }
-      ]
-    },
-    {
-      "alias": "KAI Hybrid Configured 2FA 20260803",
-      "description": "Use an already configured OTP or recovery code",
-      "providerId": "basic-flow",
-      "topLevel": false,
-      "builtIn": false,
-      "authenticationExecutions": [
-        {
-          "authenticator": "conditional-user-configured",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false,
-          "autheticatorFlow": false
-        },
-        {
-          "authenticator": "auth-otp-form",
-          "authenticatorFlow": false,
-          "requirement": "ALTERNATIVE",
-          "priority": 20,
-          "userSetupAllowed": false,
-          "autheticatorFlow": false
-        },
-        {
-          "authenticator": "auth-recovery-authn-code-form",
-          "authenticatorFlow": false,
-          "requirement": "ALTERNATIVE",
-          "priority": 30,
-          "userSetupAllowed": false,
-          "autheticatorFlow": false
-        }
-      ]
-    },
-    {
-      "alias": "KAI Hybrid OTP Bootstrap 20260803",
-      "description": "Require OTP enrollment when no second factor is configured",
-      "providerId": "basic-flow",
-      "topLevel": false,
-      "builtIn": false,
-      "authenticationExecutions": [
-        {
-          "authenticator": "conditional-sub-flow-executed",
-          "authenticatorConfig": "kai-hybrid-no-2fa-20260803",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false,
-          "autheticatorFlow": false
-        },
-        {
-          "authenticator": "auth-otp-form",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 20,
-          "userSetupAllowed": false,
-          "autheticatorFlow": false
         }
       ]
     },
     {
       "alias": "KAI Passkey Registration",
-      "description": "Public registration with password followed by required account-recovery enrollment",
+      "description": "Public registration requiring email and password; email is the new account identifier and Passkey enrollment is optional",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
@@ -379,15 +306,6 @@
           "userSetupAllowed": false
         }
       ]
-    }
-  ],
-  "authenticatorConfig": [
-    {
-      "alias": "kai-hybrid-no-2fa-20260803",
-      "config": {
-        "flow_to_check": "KAI Hybrid Configured 2FA 20260803",
-        "check_result": "not-executed"
-      }
     }
   ],
   "eventsEnabled": true,

@@ -10,7 +10,7 @@ flowchart LR
   Gateway["kai-enroll 登录网关"] --> Broker
   Broker -->|"受限 Initial Access Token"| Keycloak["KAI Keycloak"]
   Broker -->|"一次性加密 Client 配置"| Owner
-  Visitor["公司成员 / 新访客"] -->|"OIDC + Passkey 或密码 + TOTP"| Keycloak
+  Visitor["公司成员 / 新访客"] -->|"OIDC + Passkey 或邮箱/用户名 + 密码"| Keycloak
   Keycloak -->|"Authorization Code + PKCE"| Site["目标 *.kai.com 网站"]
 ```
 
@@ -57,5 +57,6 @@ verifying ───────────────→ expired
 - 新请求无需人工审批；旧审批路由只作历史应急兼容。Founder 管理操作要求 `kai-enroll` Client 的显式 `admin` 角色和 HMAC CSRF Token。
 - Nginx 清空外部 `X-KAI-*`，身份头只能由登录网关注入。
 - Initial Access Token、注册访问 Token 和 Client Secret 不返回给浏览器。
-- 混合 Browser Flow 提供两个备选分支：Passkey，或用户名 + 密码 + TOTP；恢复码只可在密码验证后替代 TOTP，不能作为独立登录凭据。
+- PMAI 的 Browser Flow 提供两个同等效力的备选分支：Passkey，或邮箱/用户名 + 密码；任一分支成功后直接完成 OIDC 登录，不再追加第二因素或凭据登记。
+- 注册流程要求邮箱和密码，并把邮箱作为新账号标识，不再强制另填用户名；已有账号仍可使用原用户名登录。Passkey 仅为登录后的可选增强项。不得默认分配或在登录时触发 TOTP、恢复码、Authenticator App、Passkey required action。
 - 当前生产仅 `pmai-web` 通过客户端级 Browser Flow Override 启用混合认证；Realm 全局旧流程未切换，其他现有 Client 需单独灰度后启用。

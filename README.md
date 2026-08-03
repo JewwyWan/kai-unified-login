@@ -1,6 +1,7 @@
 # KAI Unified Login
 
-KAI 统一账号、Passkey 或用户名 + 密码 + TOTP 混合登录和异机站点接入系统。公司成员或访客只注册一个
+KAI 统一账号与异机站点接入系统。PMAI 灰度登录提供两种同等效力的方式：已有 Passkey 可直接进入，
+已有密码 credential 时可使用邮箱或用户名 + 密码直接进入；新注册账号会立即具备密码路径。公司成员或访客只注册一个
 KAI Account，即可登录不同的 `*.kai.com` 网站；每个网站仍使用独立 OIDC
 Client、独立 Secret 和 Host-only Cookie。
 
@@ -67,7 +68,9 @@ sudo /opt/kai-login-kit/bin/kai-enroll complete native REQUEST_ID
 - 领取 Token 在目标机生成，中央只保存 SHA-256 摘要。
 - Client Secret 使用 AES-256-GCM 暂存，只能领取一次。
 - Secret、密码、TOTP 动态码、恢复码、Passkey、Cookie 和完整 Token 不进入网页、聊天、Git 或公开日志。
-- 恢复码只能在用户名和密码验证后替代 TOTP 这一第二因子，不能替代密码或独立登录。
+- 普通用户登录不得强制配置 TOTP、恢复码、Authenticator App 或 Passkey；新用户注册只强制邮箱和符合策略的密码，邮箱作为新账号标识，Passkey 登记始终可跳过。
+- 历史 Passkey-only 用户不会被阻断登录或被写入未知密码；应在仍可使用 Passkey 时，从 KAI Account 的“Signing in”页面自愿设置自己的密码，再把密码作为异机备用路径。
+- 当前只有已单独灰度的 Client 接受密码路径；仍跟随 Realm 全局 Passkey-only 流程的站点不会自动获得密码登录。SMTP 上线前，注册邮箱也只是未验证的登录标识，不能作为账号所有权证明。
 - 每站独立 Client、精确回调地址和 Host-only Cookie。
 - 默认关闭 implicit、direct grant、service account、device grant 和 CIBA。
 - 新用户始终是普通用户；`admin` 必须由管理员单独授予。
@@ -103,7 +106,7 @@ node identity-platform/scripts/validate-realm.mjs \
 ```
 
 生产部署前还应按
-[验收清单](docs/acceptance.md) 使用真实设备分别完成 Passkey 与用户名 + 密码 + TOTP 两条登录路径的注册、登录、回跳和退出验收。
+[验收清单](docs/acceptance.md) 使用真实设备分别完成 Passkey 与邮箱/用户名 + 密码两条直达登录路径的注册、登录、回跳和退出验收，并确认两条路径之后都没有额外的凭据配置页面。
 
 ## Secret 管理
 

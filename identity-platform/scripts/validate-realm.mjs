@@ -22,12 +22,24 @@ if (templateMode) {
 }
 
 const realm = JSON.parse(text);
+const profile = JSON.parse(await readFile(new URL('../keycloak/user-profile/kai-user-profile.json', import.meta.url), 'utf8'));
 assert(realm.realm === 'kai', 'Realm 必须为 kai');
 assert(realm.enabled === true, 'Realm 必须启用');
 assert(realm.registrationAllowed === true, '必须开放受控公共注册');
+assert(realm.loginWithEmailAllowed === true, '必须允许使用邮箱或用户名登录');
+assert(realm.registrationEmailAsUsername === true, '新用户必须使用邮箱和密码注册，不得再强制单独填写用户名');
+assert(realm.duplicateEmailsAllowed === false, '注册邮箱必须唯一');
+assert(realm.webAuthnPolicyPasswordlessPasskeysEnabled === true, '必须启用 Keycloak 26.3.1 官方 Passkey 登录页集成');
 assert(realm.resetPasswordAllowed === false, '不得开放邮箱密码重置');
 assert(realm.verifyEmail === false, 'SMTP 完成前不得强制邮箱验证');
 assert(realm.sslRequired === 'external', '外部访问必须使用 TLS');
+
+const profileAttributes = new Map((profile.attributes || []).map(attribute => [attribute.name, attribute]));
+assert(profileAttributes.get('email')?.required?.roles?.includes('user'), 'User Profile 必须要求普通用户填写邮箱');
+for (const name of ['firstName', 'lastName']) {
+  assert(profileAttributes.has(name), `User Profile 缺少 ${name}`);
+  assert(profileAttributes.get(name).required === undefined, `User Profile 不得强制填写 ${name}`);
+}
 
 const passwordPolicy = 'length(12) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1) and notUsername and notEmail and passwordHistory(5)';
 assert(realm.passwordPolicy === passwordPolicy, '密码策略与生产基线不一致');
@@ -77,19 +89,19 @@ const endpointValues = [
 assert(endpointValues.every(value => !value.includes('*')), 'TalentSift 回调、Origin 和退出地址不得使用通配符');
 
 const actionSpecs = [
-  ['CONFIGURE_TOTP', true, 10],
-  ['webauthn-register-passwordless', true, 20],
-  ['UPDATE_PASSWORD', false, 30],
-  ['VERIFY_EMAIL', false, 50],
-  ['delete_account', false, 60],
-  ['CONFIGURE_RECOVERY_AUTHN_CODES', true, 120]
+  ['CONFIGURE_TOTP', false, false, 10],
+  ['webauthn-register-passwordless', true, false, 20],
+  ['UPDATE_PASSWORD', true, false, 30],
+  ['VERIFY_EMAIL', true, false, 50],
+  ['delete_account', true, false, 60],
+  ['CONFIGURE_RECOVERY_AUTHN_CODES', false, false, 120]
 ];
 const actions = new Map((realm.requiredActions || []).map(action => [action.alias, action]));
 assert(actions.size === (realm.requiredActions || []).length, 'Required Action alias 重复');
-for (const [alias, defaultAction, priority] of actionSpecs) {
+for (const [alias, enabled, defaultAction, priority] of actionSpecs) {
   const action = actions.get(alias);
   assert(action, `缺少 Required Action: ${alias}`);
-  assert(action.providerId === alias && action.enabled === true, `${alias} provider 或启用状态不正确`);
+  assert(action.providerId === alias && action.enabled === enabled, `${alias} provider 或启用状态不正确`);
   assert(action.defaultAction === defaultAction && action.priority === priority, `${alias} 默认状态或优先级不正确`);
 }
 
@@ -124,31 +136,20 @@ checkFlow('KAI Passkey Browser', true, [
   ['auth-cookie', 'ALTERNATIVE', 10],
   ['webauthn-authenticator-passwordless', 'ALTERNATIVE', 20]
 ]);
-checkFlow('KAI Hybrid Browser 20260803', true, [
+checkFlow('KAI Passkey Password Browser 20260803', true, [
   ['auth-cookie', 'ALTERNATIVE', 10],
-  [null, 'ALTERNATIVE', 20, 'KAI Hybrid Forms 20260803']
+  [null, 'ALTERNATIVE', 20, 'KAI Passkey Password Forms 20260803']
 ]);
-checkFlow('KAI Hybrid Forms 20260803', false, [
+checkFlow('KAI Passkey Password Forms 20260803', false, [
   ['auth-username-form', 'REQUIRED', 10],
-  [null, 'REQUIRED', 20, 'KAI Hybrid Authentication 20260803']
+  [null, 'REQUIRED', 20, 'KAI Passkey Password Authentication 20260803']
 ]);
-checkFlow('KAI Hybrid Authentication 20260803', false, [
+checkFlow('KAI Passkey Password Authentication 20260803', false, [
   ['webauthn-authenticator-passwordless', 'ALTERNATIVE', 10],
-  [null, 'ALTERNATIVE', 20, 'KAI Hybrid Password OTP 20260803']
+  [null, 'ALTERNATIVE', 20, 'KAI Password Authentication 20260803']
 ]);
-checkFlow('KAI Hybrid Password OTP 20260803', false, [
-  ['auth-password-form', 'REQUIRED', 10],
-  [null, 'CONDITIONAL', 20, 'KAI Hybrid Configured 2FA 20260803'],
-  [null, 'CONDITIONAL', 30, 'KAI Hybrid OTP Bootstrap 20260803']
-]);
-checkFlow('KAI Hybrid Configured 2FA 20260803', false, [
-  ['conditional-user-configured', 'REQUIRED', 10],
-  ['auth-otp-form', 'ALTERNATIVE', 20],
-  ['auth-recovery-authn-code-form', 'ALTERNATIVE', 30]
-]);
-checkFlow('KAI Hybrid OTP Bootstrap 20260803', false, [
-  ['conditional-sub-flow-executed', 'REQUIRED', 10, null, 'kai-hybrid-no-2fa-20260803'],
-  ['auth-otp-form', 'REQUIRED', 20]
+checkFlow('KAI Password Authentication 20260803', false, [
+  ['auth-password-form', 'REQUIRED', 10]
 ]);
 checkFlow('KAI Passkey Registration', true, [
   ['registration-page-form', 'REQUIRED', 10, 'KAI Passkey Registration registration form']
@@ -164,12 +165,18 @@ assert(realm.browserFlow === 'KAI Passkey Browser', 'Realm 全局 browserFlow �
 assert(realm.registrationFlow === 'KAI Passkey Registration', '注册流程绑定不正确');
 for (const item of realm.clients || []) {
   const override = item.authenticationFlowBindingOverrides?.browser;
-  if (item.clientId !== 'pmai-web') assert(override !== 'KAI Hybrid Browser 20260803', `${item.clientId} 不得提前切换混合认证`);
+  if (item.clientId !== 'pmai-web') assert(override !== 'KAI Passkey Password Browser 20260803', `${item.clientId} 不得提前切换双路径认证`);
 }
 
-const configs = new Map((realm.authenticatorConfig || []).map(config => [config.alias, config.config]));
-const no2fa = configs.get('kai-hybrid-no-2fa-20260803');
-assert(no2fa?.flow_to_check === 'KAI Hybrid Configured 2FA 20260803', 'no-2FA 条件检查流程不正确');
-assert(no2fa?.check_result === 'not-executed', 'no-2FA 条件检查结果不正确');
+const forbiddenAuthenticators = new Set(['auth-otp-form', 'auth-recovery-authn-code-form']);
+for (const flow of flows) {
+  for (const execution of flow.authenticationExecutions || []) {
+    assert(!forbiddenAuthenticators.has(execution.authenticator), `${flow.alias} 不得强制 OTP 或恢复码`);
+  }
+}
+for (const alias of ['KAI Hybrid Password OTP 20260803', 'KAI Hybrid Configured 2FA 20260803', 'KAI Hybrid OTP Bootstrap 20260803']) {
+  assert(!flowMap.has(alias), `不得保留旧的强制第二因素流程 ${alias}`);
+}
+assert(!(realm.authenticatorConfig || []).some(config => config.alias === 'kai-hybrid-no-2fa-20260803'), '不得保留 OTP bootstrap 配置');
 
 console.log(`realm valid (${templateMode ? 'template' : 'rendered'})`);
