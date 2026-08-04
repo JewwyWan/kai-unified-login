@@ -99,3 +99,4 @@
 - 浏览器回调必须从实际 authorize 请求的 `redirect_uri` 获取；明确区分 `/oauth/oidc` 这类浏览器路由与 `/api/oauth/oidc` 这类回调后的内部 API。
 - Hipaddi 现网继续使用 `hipaddi`，保留 Username/Email + Password 与 `Continue with OIDC`；原 Client 同时登记精确回调 `/oauth/oidc` 和 `/api/oauth/oidc`。
 - 测试误建的 `hipaddi-oidc` 未接入现网，已在备份后可逆停用；原 `hipaddi` Client、Secret、New API 用户数据和登录设置均未修改。回滚备份：`/data/paddi/backups/hipaddi-oidc-duplicate-quarantine-20260804T161117Z`。
+- Founder 管理元数据已从误建的 `hipaddi-oidc` 无损纠正为现网真实 `hipaddi` 与浏览器回调 `/oauth/oidc`；纠正前没有站点成员记录。误建 enrollment 请求继续作为审计记录保留，数据库完整备份位于同一回滚目录。
