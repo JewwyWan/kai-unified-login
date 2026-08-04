@@ -988,7 +988,8 @@
             <ol>
               <li>在目标服务器安装 Login Kit，运行带站长用户名的 <code>kai-enroll request gateway</code>。</li>
               <li>临时发布中央返回的 HTTPS 域名证明，再直接运行 <code>kai-enroll complete gateway</code> 自动验证并开通。</li>
-              <li>让 Nginx 转到本机登录网关并验证公网无绕过；所有 Client 默认继承 Realm 全局双路径，验证注册邮箱和密码、Passkey 与密码均可直达。</li>
+              <li>先列出公开页、受保护页、登录入口和 API；公开页保持游客可见，只有登录按钮或受保护路由进入 KAI 登录。</li>
+              <li>让 Nginx 按路由转到本机登录网关并验证公网无绕过；所有 Client 默认继承 Realm 全局双路径。</li>
             </ol>
           </div>
           <div class="manual-box">
@@ -996,7 +997,8 @@
             <ol>
               <li>备份数据库，运行带站长用户名的 <code>kai-enroll request native</code>，发布 HTTPS 域名证明。</li>
               <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
-              <li>打开 OIDC 登录和新用户注册并验证普通用户与旧 Token；所有 Client 默认继承 Realm 全局双路径，验证注册邮箱和密码、Passkey 与密码均可直达。</li>
+              <li>保留公开页和原有登录按钮，打开 OIDC 登录和新用户注册；不要开启访问首页自动跳登录。</li>
+              <li>验证普通用户与旧 Token；所有 Client 默认继承 Realm 全局双路径。</li>
             </ol>
             <div class="warning">不要给 <code>/v1/*</code> 套浏览器登录网关，否则 API 客户端会收到 302。</div>
           </div>
@@ -1009,6 +1011,8 @@
           <ul>
             <li>永久身份使用 OIDC <code>iss + sub</code>，邮箱和用户名只作资料。</li>
             <li>每站使用独立 Client 和 Host-only Cookie，不共享 <code>.kai.com</code> Cookie。</li>
+            <li>默认禁止打开首页就强制登录；AI 必须先按真实路由区分游客页、受保护页、登录入口和 API。</li>
+            <li>网页不得 iframe 内嵌 Keycloak；前端只接本站同源的登录、退出和会话接口。</li>
             <li>Secret、密码、TOTP 动态码、恢复码、Passkey、Cookie、Token 不得进入网页、聊天或公开日志。</li>
             <li>上线前验证无绕过、Passkey 与邮箱/用户名 + 密码两条路径均可直接登录和退出、两条路径后都没有额外凭据配置、普通用户无法成为 admin、重启后仍正常。</li>
           </ul>
@@ -1293,13 +1297,24 @@ Client ID：${data.client}
 2. 你必须自行执行检查、备份、安装、域名证明、自动开通、部署、清理和验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、TOTP 动态码、恢复码、Passkey、私钥或 Secret。不得要求用户安装 Authenticator App、配置 TOTP 或保存恢复码。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止。不要附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}，不扫描、不重启、不修改同机无关站点。
-5. 本轮只部署外层登录网关，不重写应用源码、不迁移数据库、不删除原登录。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。不要自动操作或索取任何浏览器登录凭据（Passkey、密码、TOTP 动态码或恢复码）；两条登录路径只由站长本人验收。
+5. 默认不重写应用业务、不迁移数据库、不删除原登录；只有在“已有登录按钮”分支中，才允许备份后做最小前端适配：把现有登录/退出入口接到本站同源的 /auth/login、/auth/logout 和 /api/me，不得把 id.kai.com 用 iframe 内嵌，不得让浏览器接触 Client Secret 或完整 Token。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。
 6. 统一身份必须使用 https://id.kai.com/realms/kai；本站只能作为独立 OIDC Client，不得自建 Realm、复制 KAI 用户或收集 KAI 密码。用户在任一接入站注册的是同一个 KAI Account，可用它登录所有接入站；本站若保存本地资料，只能以严格验证后的 iss + sub 关联，不能以邮箱作为永久主键。
+7. 禁止把“接入统一登录”理解为“打开网站立即登录”。除非只读证据证明整个域名本来就是纯私有后台，否则首页、模型广场、文档、价格页等游客内容必须保持匿名可访问；不能因为实现方便而整站 302 到 id.kai.com。
 
-先执行：
+阶段 A——先排查登录触发方式（任何写操作之前）：
+1. 匿名读取首页、主导航目标、robots/sitemap（如有）、前端路由和 Nginx location；结合源码只读检查已有登录按钮、控制台/个人中心/管理页、API 与静态资源。不得用“常见网站一般如此”代替真实检查。
+2. 先形成 ROUTE_MATRIX：每个已确认路由前缀标记 PUBLIC（游客可见）、PROTECTED（访问才要求登录）、AUTH（登录/退出/会话接口）或 API（未登录返回 401，不得 302），并记录证据文件或配置位置。静态资源跟随其页面公开，不得因 302 导致页面残缺。
+3. 根据证据选择且只选择一个体验分支：
+   A. 部分公开 + 部分受保护：例如首页、模型广场公开，/console、/dashboard、/account 才受保护。通过网关 PUBLIC_PATHS 精确放行已确认公开路由与静态资源，其他页面默认保护；不要把受保护路径误放进 PUBLIC_PATHS。
+   B. 公开站 + 已有“登录”按钮：保持页面匿名 200；备份后做符合原技术栈和现有设计系统的最小适配，让按钮访问同源 /auth/login?return_to=<站内安全路径>，退出使用 /auth/logout，登录态只从同源 /api/me 获取。禁止 iframe Keycloak、弹窗索取凭据或在前端保存 Token。
+   C. 纯私有后台：只有当整个域名现有页面本来就要求身份，或需求明确指定整站私有时，才允许默认保护全部业务 HTML；仍须保持健康检查、OIDC 回调和必要静态资源可用。
+   D. 无法判定：停止流量切换，只返回 AUTH_TRIGGER_AMBIGUOUS、已确认路由和仍需站长确认的具体页面；不得擅自选择整站保护。
+4. 分支 A/B 的匿名首页必须最终返回 200 且不跳转 id.kai.com；受保护路由保留完整 return_to，登录后只回到本站安全相对路径。return_to 不得接受外站 URL、协议相对 URL或 CRLF。
+
+阶段 B——完成基础接入：
 1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
-2. 只读确认该域名的 Nginx/ALB 配置、真实源站 origin、现有网关状态和一个空闲网关端口；输入与服务器冲突时以服务器为准。备份即将修改的站点配置。
-3. 检查 /var/lib/kai-login/kai-login-sites/${data.client} 是否存在，然后自动选择下面唯一匹配的分支；不要为了省事重新申请 Client。
+2. 只读确认该域名的 Nginx/ALB 配置、真实源站 origin、现有网关状态和一个空闲网关端口；输入与服务器冲突时以服务器为准。备份即将修改的站点配置与分支 B 涉及的最小前端文件。
+3. 检查 /var/lib/kai-login/kai-login-sites/${data.client} 是否存在，然后自动选择下面唯一匹配的生命周期分支；不要为了省事重新申请 Client。
 
 分支一——已有网关目录（修复或收口，不重新申请或领取 Secret）：
 1. 先执行 sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}。若全部通过，只检查该域名是否已使用生成的 nginx.conf；已切换则直接进入最终验证。
@@ -1315,7 +1330,7 @@ Client ID：${data.client}
 5. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载。若 complete 失败，不切换业务流量、不重复 consume，只修复第一条明确错误并在请求有效期内重试。
 6. 执行 kai-site verify；确认网关容器内可达源站后，备份并仅切换该域名的网页流量到生成的 Nginx 配置，nginx -t 通过再热加载。
 
-最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；未登录 HTML 跳转到 id.kai.com；/api/me 未登录为 401；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后恢复。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：先确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入，再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回跳本站并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳本站并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
+最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名返回 200 且不跳 id.kai.com，PROTECTED 页面匿名访问才跳到 id.kai.com 并保留安全 return_to，AUTH 登录按钮可达，API 与 /api/me 未登录返回 401 而不是 302，静态资源不被错误拦截；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后行为不变。分支 B 还必须在桌面和窄屏检查登录按钮没有破坏原布局、可用键盘聚焦且文案明确。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或直接访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回跳原目标并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Secret、密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
     }
@@ -1361,13 +1376,18 @@ KAI Discovery：${discoveryUrl}
 2. 你必须自行执行检查、安装、配置和自动验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、TOTP 动态码、恢复码、Passkey、私钥或 Secret。不得要求用户安装 Authenticator App、配置 TOTP 或保存恢复码。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止，不附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}；不扫描同机无关项目，不修改 New API 源码，不直接写数据库伪造 OIDC 支持。
-5. 只使用 New API 自带 OIDC。KAI 负责认证；New API 继续管理 Root、额度、分组、角色和 API Token。新 KAI 用户默认普通用户。
+5. 只使用 New API 自带 OIDC。KAI 负责认证；New API 继续管理 Root、额度、分组、角色和 API Token。新 KAI 用户默认普通用户。不得开启“访问首页自动跳 OIDC”之类的强制选项；默认保留 New API 的公开页面和显式登录入口。
 6. 统一身份必须使用 https://id.kai.com/realms/kai；本站只能作为独立 OIDC Client，不得自建 Realm、复制 KAI 凭据或收集 KAI 密码。用户在任一接入站注册的是同一个 KAI Account，可用它登录所有接入站；本地用户只能关联严格验证后的 iss + sub，不能以邮箱作为永久身份主键。
 
-先执行（目标 3 分钟）：
+阶段 A——先排查登录触发方式（任何写操作之前）：
+1. 匿名检查首页、模型列表/价格/文档等公开页、控制台/个人中心等登录后页面、现有登录按钮、/v1/* API 与真实 OIDC 设置，不根据产品名称猜测。
+2. 形成 ROUTE_MATRIX，逐项标记 PUBLIC、PROTECTED、AUTH 或 API，并选一个体验分支：A 部分公开 + 控制台受保护；B 公开站 + 显式登录按钮；C 有证据证明为纯私有后台；D 无法判定。D 必须返回 AUTH_TRIGGER_AMBIGUOUS 并停止配置，不得默认整站强制登录。
+3. 分支 A/B 必须保持匿名首页与公开模型页返回 200；只有点击登录按钮或访问 PROTECTED 页面才进入 OIDC。不得 iframe id.kai.com，不得把 Client Secret 或 Token 放进浏览器；若 New API 官方设置只能整站自动跳转，报告 OIDC_TRIGGER_MODE_UNSUPPORTED，不得用反代伪装成可选登录。
+
+阶段 B——完成 New API OIDC 接入（目标 3 分钟）：
 1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
 2. 只读确认 New API 真实版本、部署方式、官方后台入口和该版本真实 OIDC 回调路径。备份配置与数据库，确认 Root 恢复方式。
-3. 检查 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env 是否已存在，然后自动选择下面唯一匹配的分支。
+3. 检查 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env 是否已存在，然后自动选择下面唯一匹配的生命周期分支。
 
 分支一——已有 oidc.env（续接或修复，不重新申请或领取 Secret）：
 1. 复用这个 0600 配置，只在服务器内读取所需值且绝不回显；不要再次 enrollment。
@@ -1379,9 +1399,9 @@ KAI Discovery：${discoveryUrl}
 3. 不暂停，直接执行 sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>。它会自动 verify → provision → consume 并把 0600 OIDC 配置写到目标服务器。
 4. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载；随后按分支一完成 New API 官方 OIDC 配置。失败时不得绕过官方机制、不得直接改数据库伪造 OIDC 支持。
 
-配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
+配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。优先使用 New API 现有登录按钮触发 OIDC，并保持原组件样式和移动端布局；不得为省事把公开首页改成自动登录。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
 
-最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；重启后配置保留；/v1/* 不发生浏览器 302；原 API Token 仍可用；普通新用户不能成为 Root/admin。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：先确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入，再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回调本站并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调本站并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
+最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名 200 且不跳 id.kai.com，点击 AUTH 登录按钮或访问 PROTECTED 页面才进入 OIDC，API 与 /v1/* 未登录不发生浏览器 302，静态资源正常；重启后配置保留；原 API Token 仍可用；普通新用户不能成为 Root/admin。分支 B 还要在桌面和窄屏确认登录按钮保持原布局、键盘可达。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回调原目标并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Client Secret、Root 密码、用户密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、proof 已清理、自动验证、回滚方法、STATUS_URL 和浏览器验收链接。`;
     }

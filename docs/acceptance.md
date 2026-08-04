@@ -11,7 +11,7 @@
 - [ ] 审批后 `complete` 只能成功一次。
 - [ ] 状态页依次显示已提交、验证域名、自动开通和已完成；失败、过期有明确结果。
 - [ ] 目标机 Secret 文件权限为 `0600`。
-- [ ] Gateway 健康，未登录网页返回 KAI 登录跳转。
+- [ ] Gateway 健康；公开网页匿名返回 200，只有登录按钮或受保护网页触发 KAI 登录跳转。
 - [ ] 原应用无可从公网绕过 Gateway 的地址。
 - [ ] 客户端伪造的 `X-KAI-*` 不会到达原应用。
 - [ ] New API 的 `/v1/*` 和既有 API Token 不受影响。
@@ -23,7 +23,9 @@
 ## 新游客注册与访问
 
 - [ ] 使用未登录、没有旧 Cookie 的真实设备打开目标站。
-- [ ] 自动跳转到 `id.kai.com`。
+- [ ] 打开首页、模型广场等已标记 PUBLIC 的页面时保持游客可见，不自动跳转 `id.kai.com`。
+- [ ] 点击显式登录按钮或访问已标记 PROTECTED 的控制台/个人中心后，才跳转到 `id.kai.com`，并保留安全的站内返回路径。
+- [ ] API 未登录返回 401 而不是浏览器 302；静态资源不会被错误拦截。
 - [ ] “Register” 可创建新的普通 KAI Account。
 - [ ] 注册表单必须要求邮箱和符合策略的密码，邮箱作为新账号标识且不再强制另填用户名；Passkey 登记为可选项，并且可以安全跳过。
 - [ ] 完成后回到最初访问的目标站。
@@ -75,3 +77,14 @@
 - 第二个一次性账号保留 password credential，并通过 Keycloak 官方应用发起动作主动登记 resident Passkey；服务器确认 credential 类型同时包含 `password` 与 `webauthn-passwordless`，普通账号仍没有默认 Required Action。
 - 使用只驻留于测试进程内存的虚拟 Passkey，明确点击 Passkey 入口依次登录 PMAI、Paddi、2027 与 TalentSift；四站回调、`/api/me`、相同 Keycloak subject 和普通 `user` 角色全部通过，无 required-action。该测试证明同一可用凭据可跨 Client 认证，不把虚拟凭据克隆等同于真实平台的云同步体验。
 - 第二个一次性账号及 PMAI 3 条、Paddi 1 条、2027 1 条、TalentSift 1 条应用会话也已精确删除，测试 credential 未写入文件或日志。
+
+## 2026-08-04 管理后台与按需登录提示词生产验收记录
+
+- Enrollment Service 单元/安全测试：21 项通过；Login Kit 单元/安全测试：15 项通过。
+- Founder 管理台已上线：可查看全部网站、站长归属、站点用户记录和登录统计；单站页面/API 只返回站内派生匿名成员编号、首次接入、最近登录和次数，不返回原始匿名键、邮箱或凭据。
+- 站长的数据查询在 SQL 层按 `owner_username` 过滤；越权访问其他网站返回 404。Founder 可分配或暂停站长，但管理台不提供删除中央 KAI 账号的能力。
+- `log.kai.com` 两类提示词已先要求 Agent 生成 `ROUTE_MATRIX`，再从“部分公开 + 受保护路由、公开站 + 登录按钮、纯私有后台、无法判定”四个分支中选择；无法判定时禁止切换流量。
+- 提示词明确禁止打开普通网站就强制登录，也禁止 iframe Keycloak；前端只使用本站同源 `/auth/login`、`/auth/logout`、`/api/me`，PUBLIC 页面匿名 200，PROTECTED 页面或显式登录按钮才进入 OIDC，API 未登录保持 401。
+- 本地 Edge 在 1440px 与 390px 实际生成手搓站/New API 提示词：四种分支、路由矩阵和反强制登录规则存在，旧的“未登录 HTML 一律跳转”不存在，无页面级横向溢出。
+- 生产 Broker 为 healthy；管理 HTML 匿名请求返回登录跳转、管理 JSON 匿名请求返回 401。容器内部无真实用户数据的 Founder 冒烟检查中，页面、汇总 API、单站成员 API 均返回 200，成员响应不含 `userKey`。
+- 生产回滚点：`/data/paddi/backups/kai-management-route-prompt-20260804T042444Z`。

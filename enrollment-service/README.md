@@ -33,9 +33,11 @@
 
 - 页面：<https://id.kai.com/kai-enroll/manage>
 - JSON：`GET /kai-enroll/api/manage/summary`
+- 单站用户记录：`GET /kai-enroll/manage/sites/<client-id>`
+- 单站用户 JSON：`GET /kai-enroll/api/manage/sites/<client-id>/members`
 - 登录事件：`POST /kai-enroll/api/sites/<client-id>/login-events`
 
-Founder 可查看全部站点和站长、暂停站长的管理台权限并转移站点；暂停站长不会中断其站点的普通用户登录。普通站长只看到自己名下站点。
+Founder 可查看全部站点、站长和每站用户活动，暂停站长的管理台权限并转移站点；暂停站长不会中断其网站的普通用户登录。普通站长只看到自己名下站点。单站用户记录只展示站内匿名成员编号、首次接入、最近登录和登录次数；“首次接入”不是 Keycloak 全局注册时间。管理台不提供删除中央 KAI 用户的能力。
 
 ## 部署
 

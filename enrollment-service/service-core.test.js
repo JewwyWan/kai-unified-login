@@ -6,6 +6,7 @@ import {
   claimProvisioningRequest,
   managementData,
   recordSiteLoginEvent,
+  siteMemberData,
 } from './service-core.js';
 
 const ownerActor = {
@@ -89,6 +90,68 @@ test('only one verifier can claim provisioning', async () => {
     claimProvisioningRequest(pool, 'request'),
   ]);
   assert.equal([first, second].filter(Boolean).length, 1);
+});
+
+test('site member data is owner-scoped and never exposes the raw anonymous key', async () => {
+  const calls = [];
+  const rawUserKey = 'b'.repeat(43);
+  const pool = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('FROM managed_sites')) return { rows: [{
+        client_id: 'gateway-site',
+        app_origin: 'https://gateway.kai.com',
+        mode: 'gateway',
+        owner_username: 'site-owner',
+        status: 'active',
+        reporting_status: 'active',
+      }] };
+      return { rows: [{
+        user_key: rawUserKey,
+        first_seen_at: '2026-08-01T00:00:00Z',
+        last_seen_at: '2026-08-02T00:00:00Z',
+        login_count: '3',
+        total_count: 1,
+        total_logins: '3',
+        latest_activity_at: '2026-08-02T00:00:00Z',
+      }] };
+    },
+  };
+  const data = await siteMemberData(pool, ownerActor, 'gateway-site');
+  assert.deepEqual(calls[0].values, ['gateway-site', 'site-owner']);
+  assert.match(data.members[0].memberId, /^KAI-[A-F0-9]{12}$/);
+  assert.equal(JSON.stringify(data).includes(rawUserKey), false);
+  assert.equal(data.members[0].loginCount, 3);
+  assert.equal(data.totalMembers, 1);
+  assert.equal(data.totalLogins, 3);
+});
+
+test('site member data hides sites outside the owner scope', async () => {
+  const pool = { async query() { return { rows: [] }; } };
+  await assert.rejects(
+    () => siteMemberData(pool, ownerActor, 'other-site'),
+    error => error.status === 404 && error.code === 'SITE_NOT_FOUND',
+  );
+});
+
+test('founder site member data is not restricted to one owner', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, values) {
+      calls.push(values);
+      if (sql.includes('FROM managed_sites')) return { rows: [{
+        client_id: 'another-site',
+        app_origin: 'https://another.kai.com',
+        mode: 'gateway',
+        owner_username: 'another-owner',
+        status: 'active',
+        reporting_status: 'active',
+      }] };
+      return { rows: [] };
+    },
+  };
+  await siteMemberData(pool, { ...ownerActor, admin: true }, 'another-site');
+  assert.deepEqual(calls[0], ['another-site', null]);
 });
 
 test('login events require the per-site token and upsert the anonymous user', async () => {

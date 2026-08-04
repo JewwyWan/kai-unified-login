@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { claimMatches } from './lib.js';
 
 function serviceError(status, code, message) {
@@ -118,6 +119,70 @@ export async function managementData(pool, currentActor) {
     )).rows
     : [];
   return { sites, owners, recentRequests };
+}
+
+function siteMemberAlias(clientId, userKey) {
+  const digest = createHash('sha256')
+    .update(`${clientId}\u0000${userKey}`)
+    .digest('hex')
+    .slice(0, 12)
+    .toUpperCase();
+  return `KAI-${digest}`;
+}
+
+export async function siteMemberData(pool, currentActor, clientId, { limit = 100 } = {}) {
+  if (!/^[a-z0-9][a-z0-9-]{1,50}$/.test(clientId)) {
+    throw serviceError(404, 'SITE_NOT_FOUND', '站点不存在');
+  }
+  const ownerFilter = currentActor.admin ? null : currentActor.username;
+  const siteResult = await pool.query(
+    `SELECT client_id,app_origin,mode,owner_username,status,reporting_status,created_at
+     FROM managed_sites
+     WHERE client_id=$1 AND ($2::text IS NULL OR owner_username=$2)
+     LIMIT 1`,
+    [clientId, ownerFilter],
+  );
+  const row = siteResult.rows[0];
+  if (!row) throw serviceError(404, 'SITE_NOT_FOUND', '站点不存在或不在你的管理范围内');
+
+  const statsConfigured = ['active', 'awaiting_first_event'].includes(row.reporting_status);
+  const site = {
+    clientId: row.client_id,
+    appOrigin: row.app_origin,
+    mode: row.mode,
+    ownerUsername: row.owner_username,
+    status: row.status,
+    reportingStatus: row.reporting_status,
+    createdAt: row.created_at,
+  };
+  if (!statsConfigured) {
+    return { site, members: null, totalMembers: null, totalLogins: null, latestActivityAt: null };
+  }
+
+  const safeLimit = Math.max(1, Math.min(200, Number.parseInt(limit, 10) || 100));
+  const membersResult = await pool.query(
+    `SELECT user_key,first_seen_at,last_seen_at,login_count,
+            COUNT(*) OVER()::int AS total_count,
+            COALESCE(SUM(login_count) OVER(),0)::bigint AS total_logins,
+            MAX(last_seen_at) OVER() AS latest_activity_at
+     FROM site_login_users
+     WHERE client_id=$1
+     ORDER BY last_seen_at DESC
+     LIMIT $2`,
+    [clientId, safeLimit],
+  );
+  return {
+    site,
+    members: membersResult.rows.map(member => ({
+      memberId: siteMemberAlias(clientId, member.user_key),
+      firstSeenAt: member.first_seen_at,
+      lastSeenAt: member.last_seen_at,
+      loginCount: Number(member.login_count || 0),
+    })),
+    totalMembers: Number(membersResult.rows[0]?.total_count || 0),
+    totalLogins: Number(membersResult.rows[0]?.total_logins || 0),
+    latestActivityAt: membersResult.rows[0]?.latest_activity_at || null,
+  };
 }
 
 export async function recordSiteLoginEvent(pool, clientId, authorization, value) {
