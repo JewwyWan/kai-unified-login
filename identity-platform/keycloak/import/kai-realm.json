@@ -135,9 +135,51 @@
       "optionalClientScopes": []
     }
   ],
-  "browserFlow": "KAI Passkey Password Browser 20260803",
+  "browserFlow": "KAI Integrated Passkey Password Browser 20260804",
   "registrationFlow": "KAI Passkey Registration",
   "authenticationFlows": [
+    {
+      "alias": "KAI Integrated Passkey Password Browser 20260804",
+      "description": "Single-step integrated Passkey or email/password authentication",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "flowAlias": "KAI Integrated Passkey Password Forms 20260804",
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "KAI Integrated Passkey Password Forms 20260804",
+      "description": "Keycloak integrated username/password form with Passkey modal and conditional UI",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "autheticatorFlow": false
+        }
+      ]
+    },
     {
       "alias": "KAI Passkey Browser",
       "description": "Passwordless WebAuthn only browser authentication",

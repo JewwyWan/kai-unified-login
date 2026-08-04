@@ -1297,7 +1297,7 @@ Client ID：${data.client}
 2. 你必须自行执行检查、备份、安装、域名证明、自动开通、部署、清理和验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、TOTP 动态码、恢复码、Passkey、私钥或 Secret。不得要求用户安装 Authenticator App、配置 TOTP 或保存恢复码。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止。不要附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}，不扫描、不重启、不修改同机无关站点。
-5. 默认不重写应用业务、不迁移数据库、不删除原登录；只有在“已有登录按钮”分支中，才允许备份后做最小前端适配：把现有登录/退出入口接到本站同源的 /auth/login、/auth/logout 和 /api/me，不得把 id.kai.com 用 iframe 内嵌，不得让浏览器接触 Client Secret 或完整 Token。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。
+5. 默认不重写应用业务、不迁移数据库，也不得删除、隐藏或削去原有登录/注册入口。只有在“已有登录按钮”分支中，才允许备份后做最小前端适配：先清点桌面导航、移动菜单、弹层、登录页和注册页的全部入口，再把每一个入口接到本站同源的 /auth/login、/auth/logout 和 /api/me，不得把 id.kai.com 用 iframe 内嵌，不得让浏览器接触 Client Secret 或完整 Token。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。
 6. 统一身份必须使用 https://id.kai.com/realms/kai；本站只能作为独立 OIDC Client，不得自建 Realm、复制 KAI 用户或收集 KAI 密码。用户在任一接入站注册的是同一个 KAI Account，可用它登录所有接入站；本站若保存本地资料，只能以严格验证后的 iss + sub 关联，不能以邮箱作为永久主键。
 7. 禁止把“接入统一登录”理解为“打开网站立即登录”。除非只读证据证明整个域名本来就是纯私有后台，否则首页、模型广场、文档、价格页等游客内容必须保持匿名可访问；不能因为实现方便而整站 302 到 id.kai.com。
 
@@ -1306,7 +1306,7 @@ Client ID：${data.client}
 2. 先形成 ROUTE_MATRIX：每个已确认路由前缀标记 PUBLIC（游客可见）、PROTECTED（访问才要求登录）、AUTH（登录/退出/会话接口）或 API（未登录返回 401，不得 302），并记录证据文件或配置位置。静态资源跟随其页面公开，不得因 302 导致页面残缺。
 3. 根据证据选择且只选择一个体验分支：
    A. 部分公开 + 部分受保护：例如首页、模型广场公开，/console、/dashboard、/account 才受保护。通过网关 PUBLIC_PATHS 精确放行已确认公开路由与静态资源，其他页面默认保护；不要把受保护路径误放进 PUBLIC_PATHS。
-   B. 公开站 + 已有“登录”按钮：保持页面匿名 200；备份后做符合原技术栈和现有设计系统的最小适配，让按钮访问同源 /auth/login?return_to=<站内安全路径>，退出使用 /auth/logout，登录态只从同源 /api/me 获取。禁止 iframe Keycloak、弹窗索取凭据或在前端保存 Token。
+   B. 公开站 + 已有“登录”按钮：保持页面匿名 200；备份后做符合原技术栈和现有设计系统的最小适配，让全部登录与注册入口访问同源 /auth/login?return_to=<站内安全路径>，退出使用 /auth/logout，登录态只从同源 /api/me 获取。网关路径必须保持精确的 /auth/login；若框架会因 trailingSlash、路由规范化或客户端 Link 自动改写成 /auth/login/，必须改用不会改写 URL 的原生链接或硬跳转，并在真实生产 DOM 与网络请求中复核。禁止 iframe Keycloak、弹窗索取凭据或在前端保存 Token。
    C. 纯私有后台：只有当整个域名现有页面本来就要求身份，或需求明确指定整站私有时，才允许默认保护全部业务 HTML；仍须保持健康检查、OIDC 回调和必要静态资源可用。
    D. 无法判定：先保持现网不变，并向用户抛出一次确认：“是否整页嵌入 KAI 登录？这里的‘整页嵌入’指整站登录保护，不是 iframe。选择‘是’后，游客打开任意业务页面都会先进入 KAI 登录；选择‘否’后，首页等游客页保持公开，仅登录按钮或指定受保护路由触发登录。”同时给出三个可直接回复的选项：①是，整站保护；②否，按需登录（推荐普通内容站、模型站）；③先列路由，请 AI 列出已发现的页面和建议后再选。等待用户回答，不得切换流量、不得只报错误并结束；收到回答后记录 AUTH_TRIGGER_DECISION，并从阶段 B 继续完成对应分支。
 4. 分支 A/B 的匿名首页必须最终返回 200 且不跳转 id.kai.com；受保护路由保留完整 return_to，登录后只回到本站安全相对路径。return_to 不得接受外站 URL、协议相对 URL或 CRLF。
@@ -1330,7 +1330,7 @@ Client ID：${data.client}
 5. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载。若 complete 失败，不切换业务流量、不重复 consume，只修复第一条明确错误并在请求有效期内重试。
 6. 执行 kai-site verify；确认网关容器内可达源站后，备份并仅切换该域名的网页流量到生成的 Nginx 配置，nginx -t 通过再热加载。
 
-最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名返回 200 且不跳 id.kai.com，PROTECTED 页面匿名访问才跳到 id.kai.com 并保留安全 return_to，AUTH 登录按钮可达，API 与 /api/me 未登录返回 401 而不是 302，静态资源不被错误拦截；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后行为不变。分支 B 还必须在桌面和窄屏检查登录按钮没有破坏原布局、可用键盘聚焦且文案明确。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或直接访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回跳原目标并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
+最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名返回 200 且不跳 id.kai.com，PROTECTED 页面匿名访问才跳到 id.kai.com 并保留安全 return_to，桌面导航、移动菜单、旧登录页和旧注册页中的每一个 AUTH 入口都必须真实点击并到达 id.kai.com，不能返回 NOT_FOUND JSON，且不得把 /auth/login 改写为 /auth/login/；API 与 /api/me 未登录返回 401 而不是 302，静态资源不被错误拦截；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后行为不变。分支 B 还必须在桌面和窄屏检查登录按钮没有破坏原布局、可用键盘聚焦且文案明确。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或直接访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名与密码输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 完成一次 PIN/生物识别后直接回跳原目标，不得再出现第二个 Passkey login 页面，并能正常退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Secret、密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
     }
@@ -1401,7 +1401,7 @@ KAI Discovery：${discoveryUrl}
 
 配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。优先使用 New API 现有登录按钮触发 OIDC，并保持原组件样式和移动端布局；不得为省事把公开首页改成自动登录。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
 
-最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名 200 且不跳 id.kai.com，点击 AUTH 登录按钮或访问 PROTECTED 页面才进入 OIDC，API 与 /v1/* 未登录不发生浏览器 302，静态资源正常；重启后配置保留；原 API Token 仍可用；普通新用户不能成为 Root/admin。分支 B 还要在桌面和窄屏确认登录按钮保持原布局、键盘可达。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回调原目标并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
+最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名 200 且不跳 id.kai.com，点击 AUTH 登录按钮或访问 PROTECTED 页面才进入 OIDC，API 与 /v1/* 未登录不发生浏览器 302，静态资源正常；重启后配置保留；原 API Token 仍可用；普通新用户不能成为 Root/admin。分支 B 还要在桌面和窄屏确认登录按钮保持原布局、键盘可达。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名与密码输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 完成一次 PIN/生物识别后直接回调原目标，不得再出现第二个 Passkey login 页面，并能正常退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Client Secret、Root 密码、用户密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、proof 已清理、自动验证、回滚方法、STATUS_URL 和浏览器验收链接。`;
     }

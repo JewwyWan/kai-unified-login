@@ -53,7 +53,11 @@ SMTP 上线前邮箱未经验证，只能作为登录标识，不能作为所有
 ## Realm 全局双路径
 
 先创建未绑定的新 Browser Flow 并验证结构，再把 Realm 全局 `browserFlow` 绑定到
-`KAI Passkey Password Browser 20260803`。清除业务 Client 的特殊 Browser Flow Override，确保现有 Client 立即继承全局双路径，未来 Client 创建后也自动继承。
+`KAI Integrated Passkey Password Browser 20260804`。该流程只包含 Cookie 与 Keycloak 26.3 的
+`Username Password Form`；Passkey 按钮由这个表单的官方集成功能完成认证。不得在它后面再串联
+`WebAuthn Passwordless Authenticator`，否则用户会在已经完成一次 PIN/生物识别后再次进入 Passkey 页面。
+
+清除业务 Client 的特殊 Browser Flow Override，确保现有 Client 立即继承全局双路径，未来 Client 创建后也自动继承。
 
 执行顺序只能是先切换 Realm 全局 Flow 并读回断言，再清除旧 Client Override。Keycloak 26.3.1 清除 Override 时必须提交空值，例如
 `authenticationFlowBindingOverrides={"browser":""}`；提交空对象不会删除旧值。网络中断导致结果不明时，必须先 GET 当前 Realm 与 Client 状态，不能盲写。
@@ -86,6 +90,7 @@ https://id.kai.com/realms/kai/account/#/security/signingin
 1. 注册页没有独立 username，必填项只有邮箱、密码和确认密码；不登记 Passkey 也能回到发起登录的站点。
 2. 可选登记 Passkey 后，服务器 credential 类型为 `password` 与 `webauthn-passwordless`。
 3. Chrome 点击显式 Passkey 入口可直达业务站点。
+   完成一次 PIN/生物识别后不得再次出现 `Passkey login` 或第二个 `Sign in with Passkey` 页面。
 4. Chrome 有 Passkey 时仍可使用邮箱/用户名 + 密码直达。
 5. Edge 或无该 Passkey 的浏览器可使用邮箱/用户名 + 密码直达。
 6. 每次登录后站点身份接口成功，退出后会话失效。

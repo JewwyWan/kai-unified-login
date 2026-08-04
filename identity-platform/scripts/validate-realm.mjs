@@ -136,6 +136,13 @@ checkFlow('KAI Passkey Browser', true, [
   ['auth-cookie', 'ALTERNATIVE', 10],
   ['webauthn-authenticator-passwordless', 'ALTERNATIVE', 20]
 ]);
+checkFlow('KAI Integrated Passkey Password Browser 20260804', true, [
+  ['auth-cookie', 'ALTERNATIVE', 10],
+  [null, 'ALTERNATIVE', 20, 'KAI Integrated Passkey Password Forms 20260804']
+]);
+checkFlow('KAI Integrated Passkey Password Forms 20260804', false, [
+  ['auth-username-password-form', 'REQUIRED', 10]
+]);
 checkFlow('KAI Passkey Password Browser 20260803', true, [
   ['auth-cookie', 'ALTERNATIVE', 10],
   [null, 'ALTERNATIVE', 20, 'KAI Passkey Password Forms 20260803']
@@ -161,7 +168,7 @@ checkFlow('KAI Passkey Registration registration form', false, [
   ['registration-terms-and-conditions', 'DISABLED', 70]
 ]);
 
-assert(realm.browserFlow === 'KAI Passkey Password Browser 20260803', 'Realm 全局 browserFlow 必须绑定 Passkey/密码双路径');
+assert(realm.browserFlow === 'KAI Integrated Passkey Password Browser 20260804', 'Realm 全局 browserFlow 必须绑定单次 Passkey/密码双路径');
 assert(realm.registrationFlow === 'KAI Passkey Registration', '注册流程绑定不正确');
 for (const item of realm.clients || []) {
   const override = item.authenticationFlowBindingOverrides?.browser;
