@@ -15,6 +15,9 @@
 - [ ] 原应用无可从公网绕过 Gateway 的地址。
 - [ ] 客户端伪造的 `X-KAI-*` 不会到达原应用。
 - [ ] New API 的 `/v1/*` 和既有 API Token 不受影响。
+- [ ] New API 已启用 KAI OIDC 时复用官方设置中的现有 `client_id`，即使本机没有 `oidc.env` 也不得创建重复 Client 或轮换 Secret。
+- [ ] New API 保留历史用户的 Username/Email + Password 登录与注册，KAI OIDC 只作为并行入口。
+- [ ] OIDC 回调取浏览器 authorize 请求中的真实 `redirect_uri`；不得把回调后调用的内部 `/api/*` 路径误当成浏览器回调。
 - [ ] 普通站长只能看到自己名下站点；Founder 能看全部并转移 owner。
 - [ ] 普通用户不能通过伪造 `X-KAI-*` 获得 Founder 权限。
 - [ ] 错误统计 Token 返回 401；正确 Token 对用户去重并累计登录次数。
@@ -64,7 +67,7 @@
 
 ## 2026-08-04 Realm 全局认证纠偏生产验收记录
 
-- Realm 全局 Browser Flow 已绑定 `KAI Passkey Password Browser 20260803`；业务 Client 不保留特殊 Browser Flow Override，所有现有和未来 Client 默认继承全局双路径。
+- Realm 全局 Browser Flow 已绑定 `KAI Integrated Passkey Password Browser 20260804`；业务 Client 不保留特殊 Browser Flow Override，所有现有和未来 Client 默认继承全局双路径。
 - Keycloak 26.3.1 已以 `passkeys:v1` 功能启动，运行时 `PASSKEYS enabled=true`；Realm 的 `webAuthnPolicyPasswordlessPasskeysEnabled=true`，登录首页显式提供 Passkey 入口并保留邮箱/用户名输入。
 - 受控 Chrome/Edge E2E 已全部通过：邮箱和密码注册直达、可选登记 Passkey、Passkey 直达、Chrome 密码直达、Edge 无 Passkey 时密码直达。每次成功登录后 `/api/me` 为 200，退出后为 401。
 - 上述每条成功路径均检查 URL 历史，不存在 `/login-actions/required-action`；没有出现 Mobile Authenticator、TOTP、恢复码或强制 Passkey 配置页面。
@@ -88,3 +91,11 @@
 - 本地 Edge 在 1440px 与 390px 实际生成手搓站/New API 提示词：四种分支、路由矩阵和反强制登录规则存在，旧的“未登录 HTML 一律跳转”不存在，无页面级横向溢出。
 - 生产 Broker 为 healthy；管理 HTML 匿名请求返回登录跳转、管理 JSON 匿名请求返回 401。容器内部无真实用户数据的 Founder 冒烟检查中，页面、汇总 API、单站成员 API 均返回 200，成员响应不含 `userKey`。
 - 生产回滚点：`/data/paddi/backups/kai-management-route-prompt-20260804T042444Z`。
+
+## 2026-08-05 New API 既有 OIDC 续接纠偏
+
+- 生命周期判断必须先读取 New API 官方设置中的 `oidc.enabled`、KAI issuer/discovery 与 `oidc.client_id`，再检查全部匹配 origin 的 `oidc.env`；候选 Client ID 和单个目录是否存在都不能证明“首次接入”。
+- 已启用 KAI OIDC 的站点进入“分支零”：复用现有 Client、Secret 和双入口界面，不执行 enrollment，不创建带 `-oidc` 后缀的重复 Client。
+- 浏览器回调必须从实际 authorize 请求的 `redirect_uri` 获取；明确区分 `/oauth/oidc` 这类浏览器路由与 `/api/oauth/oidc` 这类回调后的内部 API。
+- Hipaddi 现网继续使用 `hipaddi`，保留 Username/Email + Password 与 `Continue with OIDC`；原 Client 同时登记精确回调 `/oauth/oidc` 和 `/api/oauth/oidc`。
+- 测试误建的 `hipaddi-oidc` 未接入现网，已在备份后可逆停用；原 `hipaddi` Client、Secret、New API 用户数据和登录设置均未修改。回滚备份：`/data/paddi/backups/hipaddi-oidc-duplicate-quarantine-20260804T161117Z`。

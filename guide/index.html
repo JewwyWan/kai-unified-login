@@ -924,8 +924,8 @@
             <div class="fields">
               <div class="field">
                 <div class="field-title"><label for="newapi-client">Client ID</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-client">?</button></div>
-                <p class="help-text" id="help-newapi-client" hidden>KAI 中该实例的唯一短名称。留空会按公网域名自动生成，例如 model.kai.com 会生成 model-oidc。</p>
-                <input id="newapi-client" value="" placeholder="留空则按域名自动生成" autocomplete="off">
+                <p class="help-text" id="help-newapi-client" hidden>仅作为确认“从未接入”后的候选名称。AI 必须先读取 New API 当前 OIDC 设置并复用已启用的 KAI Client，不能因为本机没有 oidc.env 就另建 Client。</p>
+                <input id="newapi-client" value="" placeholder="可留空；AI 会优先发现并复用现有 Client" autocomplete="off">
               </div>
               <div class="field">
                 <div class="field-title"><label for="newapi-service">容器或服务名</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-service">?</button></div>
@@ -934,8 +934,8 @@
               </div>
               <div class="field">
                 <div class="field-title"><label for="newapi-callback">OIDC 回调路径</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-callback">?</button></div>
-                <p class="help-text" id="help-newapi-callback" hidden>官方 New API 一般是 /api/oauth/oidc，通常不用改；AI 会核对二开版本。</p>
-                <input id="newapi-callback" value="/api/oauth/oidc" autocomplete="off">
+                <p class="help-text" id="help-newapi-callback" hidden>不知道就留空。AI 必须从浏览器发往 KAI authorize 端点的真实 redirect_uri 判定；不能把前端回调后的内部 API 路径当成 OIDC 回调。</p>
+                <input id="newapi-callback" value="" placeholder="不知道就留空，让 AI 捕获真实 redirect_uri" autocomplete="off">
               </div>
               <div class="field field-wide">
                 <div class="field-title"><label for="newapi-admin">后台设置页</label><button class="help" type="button" aria-expanded="false" aria-controls="help-newapi-admin">?</button></div>
@@ -995,9 +995,9 @@
           <div class="manual-box">
             <strong>New API 站</strong>
             <ol>
-              <li>备份数据库，运行带站长用户名的 <code>kai-enroll request native</code>，发布 HTTPS 域名证明。</li>
-              <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
-              <li>保留公开页和原有登录按钮，打开 OIDC 登录和新用户注册；不要开启访问首页自动跳登录。</li>
+              <li>先读取 New API 当前 OIDC issuer 与 client_id；已经接入 KAI 时必须复用，不能因为缺少 <code>oidc.env</code> 就申请新 Client。</li>
+              <li>只有确认从未接入后，才备份数据库并运行 <code>kai-enroll request native</code>；回调取浏览器 authorize 请求的真实 <code>redirect_uri</code>。</li>
+              <li>完整保留历史用户的 Username/Email + Password 登录与注册，把 KAI OIDC 作为并行入口；不要开启访问首页自动跳登录。</li>
               <li>验证普通用户与旧 Token；所有 Client 默认继承 Realm 全局双路径。</li>
             </ol>
             <div class="warning">不要给 <code>/v1/*</code> 套浏览器登录网关，否则 API 客户端会收到 302。</div>
@@ -1350,7 +1350,7 @@ Client ID：${data.client}
         connection: value('newapi-ssh'),
         client: value('newapi-client') || derivedClientId(origin, 'oidc'),
         service: value('newapi-service'),
-        callback: value('newapi-callback') || '/api/oauth/oidc',
+        callback: value('newapi-callback') || '未指定；必须捕获浏览器真实 redirect_uri',
         admin: value('newapi-admin'),
         error: value('newapi-error').replace(/\s+/g, ' ')
       };
@@ -1364,7 +1364,7 @@ Client ID：${data.client}
 公网地址：${data.origin}
 站长 KAI 用户名：${data.owner}
 Agent 进入方式：${data.connection}
-Client ID：${data.client}
+候选 Client ID（仅确认从未接入后使用）：${data.client}
 容器或服务名：${data.service || '未知，请检测'}
 OIDC 回调路径：${data.callback}
 后台设置页：${data.admin || '未知，请检测真实入口'}
@@ -1375,31 +1375,36 @@ KAI Discovery：${discoveryUrl}
 1. ${enterServer}
 2. 你必须自行执行检查、安装、配置和自动验证。禁止要求站长复制或运行任何终端命令，也不要向站长索取密码、TOTP 动态码、恢复码、Passkey、私钥或 Secret。不得要求用户安装 Authenticator App、配置 TOTP 或保存恢复码。
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止，不附带让站长执行的命令。
-4. 只处理 ${data.origin} 与 Client ${data.client}；不扫描同机无关项目，不修改 New API 源码，不直接写数据库伪造 OIDC 支持。
-5. 只使用 New API 自带 OIDC。KAI 负责认证；New API 继续管理 Root、额度、分组、角色和 API Token。新 KAI 用户默认普通用户。不得开启“访问首页自动跳 OIDC”之类的强制选项；默认保留 New API 的公开页面和显式登录入口。
+4. 只处理 ${data.origin} 与只读检查后确定的 EFFECTIVE_CLIENT_ID；上面的候选 Client ID 不是已存在 Client 的替代品。不得扫描同机无关项目，不修改 New API 源码，不直接写数据库伪造 OIDC 支持。
+5. 只使用 New API 自带 OIDC。KAI 负责新增的统一认证；New API 继续管理 Root、历史本地账号密码、额度、分组、角色和 API Token。必须保留原 Username/Email + Password 登录与注册，并把 KAI OIDC 作为并行入口，不能用 OIDC 替换或隐藏历史用户登录。新 KAI 用户默认普通用户。不得开启“访问首页自动跳 OIDC”之类的强制选项；默认保留 New API 的公开页面和显式登录入口。
 6. 统一身份必须使用 https://id.kai.com/realms/kai；本站只能作为独立 OIDC Client，不得自建 Realm、复制 KAI 凭据或收集 KAI 密码。用户在任一接入站注册的是同一个 KAI Account，可用它登录所有接入站；本地用户只能关联严格验证后的 iss + sub，不能以邮箱作为永久身份主键。
 
 阶段 A——先排查登录触发方式（任何写操作之前）：
-1. 匿名检查首页、模型列表/价格/文档等公开页、控制台/个人中心等登录后页面、现有登录按钮、/v1/* API 与真实 OIDC 设置，不根据产品名称猜测。
+1. 匿名检查首页、模型列表/价格/文档等公开页、控制台/个人中心等登录后页面、现有本地密码与 OIDC 登录按钮、/v1/* API，以及 New API 官方设置中当前 OIDC enabled、issuer/discovery 和 client_id；Secret 只判断是否存在，绝不回显。不得根据产品名称、候选 Client ID 或 oidc.env 是否存在来猜测首次接入。
 2. 形成 ROUTE_MATRIX，逐项标记 PUBLIC、PROTECTED、AUTH 或 API，并选一个体验分支：A 部分公开 + 控制台受保护；B 公开站 + 显式登录按钮；C 有证据证明为纯私有后台；D 无法判定。D 必须先保持现网不变，并向用户抛出一次确认：“是否整页嵌入 KAI 登录？这里的‘整页嵌入’指整站登录保护，不是 iframe。选择‘是’后，游客打开任意业务页面都会先进入 KAI 登录；选择‘否’后，首页、模型页等保持公开，仅登录按钮或指定受保护路由触发登录。”同时提供三个选项：①是，整站保护；②否，按需登录（推荐普通内容站、模型站）；③先列路由，请 AI 列出已发现页面和建议后再选。等待用户回答，不得配置或只报 AUTH_TRIGGER_AMBIGUOUS 后结束；收到回答后记录 AUTH_TRIGGER_DECISION，并继续阶段 B 的对应分支。
 3. 分支 A/B 必须保持匿名首页与公开模型页返回 200；只有点击登录按钮或访问 PROTECTED 页面才进入 OIDC。不得 iframe id.kai.com，不得把 Client Secret 或 Token 放进浏览器；若 New API 官方设置只能整站自动跳转，报告 OIDC_TRIGGER_MODE_UNSUPPORTED，不得用反代伪装成可选登录。
 
 阶段 B——完成 New API OIDC 接入（目标 3 分钟）：
 1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
-2. 只读确认 New API 真实版本、部署方式、官方后台入口和该版本真实 OIDC 回调路径。备份配置与数据库，确认 Root 恢复方式。
-3. 检查 /var/lib/kai-login/kai-native-oidc/${data.client}/oidc.env 是否已存在，然后自动选择下面唯一匹配的生命周期分支。
+2. 只读确认 New API 真实版本、部署方式、官方后台入口和真实 OIDC 回调路径。必须从点击现有 OIDC 按钮后发往 KAI authorize 端点的 redirect_uri 参数取值；若只能查源码，也要区分浏览器回调（例如 /oauth/oidc）与回调后前端调用的内部 API（例如 /api/oauth/oidc），后者不能冒充 redirect_uri。记录为 REAL_BROWSER_CALLBACK_PATH。备份配置与数据库，确认 Root 恢复方式。
+3. 在任何 enrollment 前建立 CURRENT_OIDC_STATE：只读获取 New API 当前 oidc.enabled、KAI issuer/discovery、oidc.client_id，并检查 /var/lib/kai-login/kai-native-oidc/*/oidc.env 的目录名与 origin（不回显 Secret）。按下面优先级确定唯一生命周期分支和 EFFECTIVE_CLIENT_ID；不得仅检查候选目录 /var/lib/kai-login/kai-native-oidc/${data.client}。
 
-分支一——已有 oidc.env（续接或修复，不重新申请或领取 Secret）：
+分支零——New API 已启用 KAI OIDC（最高优先级，即使没有 oidc.env）：
+1. EFFECTIVE_CLIENT_ID 必须取当前官方设置里的 oidc.client_id；若它与候选 Client ID 不同，忽略候选值，严禁 enrollment、严禁新建第二个 Client、严禁轮换 Secret。
+2. 保持当前 Username/Email + Password 与 OIDC 双入口，只验证现有 OIDC 按钮产生的 issuer、client_id 和 REAL_BROWSER_CALLBACK_PATH。全部正确则直接进入最终验证，不重写设置。
+3. 若现有 Client 缺少真实回调，只报告 OIDC_CALLBACK_MISMATCH、EFFECTIVE_CLIENT_ID 和所缺的精确 HTTPS 回调；不得另建带后缀的新 Client。若发现以前误建但未启用的重复 Client，只报告 DUPLICATE_CLIENT_QUARANTINE_REQUIRED，不得切换现网过去。
+
+分支一——New API 未启用 KAI OIDC，但存在与本站 origin 匹配的 oidc.env（续接或修复，不重新申请或领取 Secret）：
 1. 复用这个 0600 配置，只在服务器内读取所需值且绝不回显；不要再次 enrollment。
-2. 检查当前 New API 官方 OIDC 设置。未完成则通过该版本官方设置入口或受支持的本地管理接口补齐 Discovery、Client ID、Secret 与精确回调；已完成则直接验证。不得绕过官方机制直接改数据库。
+2. EFFECTIVE_CLIENT_ID 取该配置内的既有 Client ID。检查当前 New API 官方 OIDC 设置；未完成则通过该版本官方设置入口或受支持的本地管理接口补齐 Discovery、既有 Client ID、既有 Secret 与 REAL_BROWSER_CALLBACK_PATH，已完成则直接验证。不得绕过官方机制直接改数据库。
 
-分支二——首次接入（oidc.env 不存在）：
-1. 执行 sudo /opt/kai-login-kit/bin/kai-enroll request native ${shellArg(data.client)} ${shellArg(data.origin)} ${shellArg(data.callback)} ${shellArg(data.owner)}，在当前 Agent 会话中安全保存 REQUEST_ID、VERIFICATION_PATH、VERIFICATION_TOKEN 和 STATUS_URL。
+分支二——确认首次接入（New API 没有 KAI OIDC 设置，且不存在匹配 origin 的 oidc.env）：
+1. 此时才将 EFFECTIVE_CLIENT_ID 设为候选 ${data.client}。使用已检测的 REAL_BROWSER_CALLBACK_PATH 执行 sudo /opt/kai-login-kit/bin/kai-enroll request native <EFFECTIVE_CLIENT_ID> ${shellArg(data.origin)} <REAL_BROWSER_CALLBACK_PATH> ${shellArg(data.owner)}，在当前 Agent 会话中安全保存 REQUEST_ID、VERIFICATION_PATH、VERIFICATION_TOKEN 和 STATUS_URL。REAL_BROWSER_CALLBACK_PATH 仍未知时禁止申请 Client，必须继续检测，不能默认填 /api/oauth/oidc。
 2. 找到 ${data.origin} 实际生效的 HTTPS Nginx server 配置并先备份；只在该 server 中临时添加与 VERIFICATION_PATH 完全相等的 location，以 text/plain 返回 VERIFICATION_TOKEN。nginx -t 通过后热加载，并从公网 HTTPS 确认精确内容。
 3. 不暂停，直接执行 sudo /opt/kai-login-kit/bin/kai-enroll complete native <REQUEST_ID>。它会自动 verify → provision → consume 并把 0600 OIDC 配置写到目标服务器。
 4. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载；随后按分支一完成 New API 官方 OIDC 配置。失败时不得绕过官方机制、不得直接改数据库伪造 OIDC 支持。
 
-配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。优先使用 New API 现有登录按钮触发 OIDC，并保持原组件样式和移动端布局；不得为省事把公开首页改成自动登录。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
+配置规则：完整保留受保护的 Root 恢复登录以及所有历史用户的本地 Username/Email + Password 登录和注册；开启并行的 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。优先使用 New API 现有 OIDC 按钮，并保持本地密码表单、原组件样式和移动端布局；不得为省事把公开首页改成自动登录。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
 
 最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名 200 且不跳 id.kai.com，点击 AUTH 登录按钮或访问 PROTECTED 页面才进入 OIDC，API 与 /v1/* 未登录不发生浏览器 302，静态资源正常；重启后配置保留；原 API Token 仍可用；普通新用户不能成为 Root/admin。分支 B 还要在桌面和窄屏确认登录按钮保持原布局、键盘可达。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名与密码输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 完成一次 PIN/生物识别后直接回调原目标，不得再出现第二个 Passkey login 页面，并能正常退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
 
