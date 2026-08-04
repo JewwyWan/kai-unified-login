@@ -8,7 +8,7 @@
 - [ ] TLS 证书按原域名校验；证明拉取不跟随重定向，并限制超时和响应体。
 - [ ] 正确证明只自动开通一次；并发 verify 不会重复创建 Client。
 - [ ] 错误 claim token 不能 verify 或 consume。
-- [ ] 审批后 `complete` 只能成功一次。
+- [ ] 自动开通后 `complete` 只能成功一次；不得把正式流程误报为等待人工审批。
 - [ ] 状态页依次显示已提交、验证域名、自动开通和已完成；失败、过期有明确结果。
 - [ ] 目标机 Secret 文件权限为 `0600`。
 - [ ] Gateway 健康；公开网页匿名返回 200，只有登录按钮或受保护网页触发 KAI 登录跳转。
@@ -100,3 +100,12 @@
 - Hipaddi 现网继续使用 `hipaddi`，保留 Username/Email + Password 与 `Continue with OIDC`；原 Client 同时登记精确回调 `/oauth/oidc` 和 `/api/oauth/oidc`。
 - 测试误建的 `hipaddi-oidc` 未接入现网，已在备份后可逆停用；原 `hipaddi` Client、Secret、New API 用户数据和登录设置均未修改。回滚备份：`/data/paddi/backups/hipaddi-oidc-duplicate-quarantine-20260804T161117Z`。
 - Founder 管理元数据已从误建的 `hipaddi-oidc` 无损纠正为现网真实 `hipaddi` 与浏览器回调 `/oauth/oidc`；纠正前没有站点成员记录。误建 enrollment 请求继续作为审计记录保留，数据库完整备份位于同一回滚目录。
+
+## 2026-08-05 接入状态与过期审批提示纠偏
+
+- 正式接入状态机保持 `verifying → provisioning → approved → consumed`：HTTPS 域名证明通过后自动创建独立 Client，不需要 Founder 人工审批；旧 `pending` 路由只作为历史请求应急兼容。
+- Founder 总览新增自动接入状态提示，左侧“接入记录”为真实路由；状态页分别展示进行中任务、旧版应急审批和最近结果，并明确告诉用户“等待管理员审批”属于过期流程判断。
+- `log.kai.com` 的手搓站与 New API 生成提示词都加入强制纠错：Agent 遇到旧日志或模型记忆要求人工审批时必须继续 `complete`，不得让站长到后台找按钮。
+- Enrollment Service 1.2.2 单元/安全测试 22 项通过；生产 Broker/Gateway 均为 healthy，匿名管理请求仍返回 401，Founder 内部冒烟页返回 200 且不含 Claim、密文或 Secret 字段。
+- 生产接入状态为 7 条已完成、6 条已过期、0 条进行中、0 条旧版待审批；未修改任何 Keycloak Client 或中央用户数据。
+- `log.kai.com` 生产文件 SHA-256 为 `965c4e2d2aad21901ed58718eb88189c0a18c9a74dfce2050a10d03b3be82af9`。回滚点：`/data/paddi/backups/kai-enrollment-approval-ui-20260804T164232Z`（数据库与原 1.2.0）和 `/data/paddi/backups/kai-enrollment-status-ui-20260804T164847Z`（1.2.1 与指南）。

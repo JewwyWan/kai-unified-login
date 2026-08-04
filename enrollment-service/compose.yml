@@ -24,7 +24,7 @@ services:
 
   broker:
     build: .
-    image: kai-enrollment-service:1.2.0
+    image: kai-enrollment-service:1.2.2
     restart: unless-stopped
     env_file:
       - secrets.env

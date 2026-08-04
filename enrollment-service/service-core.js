@@ -112,13 +112,32 @@ export async function managementData(pool, currentActor) {
       };
     })
     : [];
-  const recentRequests = currentActor.admin
+  const pendingRequests = currentActor.admin
     ? (await pool.query(
-      `SELECT id,client_id,app_origin,mode,status,error_message,created_at
-       FROM enrollment_requests ORDER BY created_at DESC LIMIT 20`,
+      `SELECT id,client_id,app_origin,callback_path,mode,status,owner_username,
+              error_message,created_at,expires_at,approved_at,consumed_at
+       FROM enrollment_requests
+       WHERE status='pending' AND expires_at>now()
+       ORDER BY created_at ASC`,
     )).rows
     : [];
-  return { sites, owners, recentRequests };
+  const activeRequests = currentActor.admin
+    ? (await pool.query(
+      `SELECT id,client_id,app_origin,callback_path,mode,status,owner_username,
+              error_message,created_at,expires_at,approved_at,consumed_at
+       FROM enrollment_requests
+       WHERE status IN ('verifying','provisioning','approved') AND expires_at>now()
+       ORDER BY created_at ASC`,
+    )).rows
+    : [];
+  const recentRequests = currentActor.admin
+    ? (await pool.query(
+      `SELECT id,client_id,app_origin,callback_path,mode,status,owner_username,
+              error_message,created_at,expires_at,approved_at,consumed_at
+       FROM enrollment_requests ORDER BY created_at DESC LIMIT 50`,
+    )).rows
+    : [];
+  return { sites, owners, activeRequests, pendingRequests, recentRequests };
 }
 
 function siteMemberAlias(clientId, userKey) {

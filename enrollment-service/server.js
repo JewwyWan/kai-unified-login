@@ -173,13 +173,13 @@ function sendHtml(res, status, title, content) {
  :root{color-scheme:light;--ink:#17201c;--muted:#65716b;--line:#dfe5e1;--paper:#fff;--wash:#f4f6f5;--brand:#096b50;--brand-soft:#e9f5ef;--warn:#9a3b2c}
  *{box-sizing:border-box}body{margin:0;background:var(--wash);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans SC",sans-serif}main{width:min(1240px,calc(100% - 32px));margin:32px auto;padding:28px;background:var(--paper);border:1px solid #d9dfdc;border-radius:18px;box-shadow:0 18px 50px #24312b12}
  h1,h2,h3{line-height:1.2}h1{margin:0 0 8px;font-size:clamp(28px,4vw,38px);letter-spacing:-.04em}h2{margin:0;font-size:20px}h3{margin:0;font-size:15px}p{color:var(--muted)}dl{display:grid;grid-template-columns:140px 1fr;gap:8px;margin:24px 0}dt{color:var(--muted)}dd{margin:0;font-weight:650;word-break:break-word}
- a,button{display:inline-flex;min-height:42px;align-items:center;padding:0 15px;border-radius:10px;font:inherit;font-weight:720;text-decoration:none;cursor:pointer}a{color:#075a43;background:var(--brand-soft)}button{color:#fff;background:var(--brand);border:0}.danger{background:#a33b2b}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}a:focus-visible,button:focus-visible,input:focus-visible,.table-wrap:focus-visible{outline:3px solid #e2a93b;outline-offset:2px}.skip{position:fixed;z-index:10;left:16px;top:0;transform:translateY(-120%)}.skip:focus{transform:translateY(12px)}
+  a,button{display:inline-flex;min-height:42px;align-items:center;padding:0 15px;border-radius:10px;font:inherit;font-weight:720;text-decoration:none;cursor:pointer}a{color:#075a43;background:var(--brand-soft)}button{color:#fff;background:var(--brand);border:0}.danger{background:#a33b2b}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}a:focus-visible,button:focus-visible,input:focus-visible,.table-wrap:focus-visible{outline:3px solid #e2a93b;outline-offset:2px}.skip{position:fixed;z-index:10;left:16px;top:0;transform:translateY(-120%)}.skip:focus{transform:translateY(12px)}
  .status{padding:12px 14px;border-radius:10px;background:#edf8f2;color:#075a43}.error{background:#fff0eb;color:#8b321f}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.eyebrow{margin:0 0 6px;color:#087152;font-size:12px;font-weight:800;letter-spacing:.12em}.muted{color:#748079}.empty{padding:28px;text-align:center;color:#748079}
- .manage-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:30px}.manage-side{align-self:start;position:sticky;top:24px;min-height:calc(100vh - 114px);padding:4px 22px 4px 2px;border-right:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px;margin-bottom:30px;font-size:17px;font-weight:800}.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--ink);color:#fff;font-size:13px}.side-nav{display:grid;gap:5px}.side-nav a{min-height:40px;padding:0 12px;background:transparent;color:#55615b;font-weight:650}.side-nav a:hover,.side-nav a[aria-current="page"]{background:var(--brand-soft);color:var(--brand)}.side-note{margin-top:28px;padding:14px;border-radius:12px;background:#f7f9f8;font-size:13px}.side-note strong{display:block;color:var(--ink)}.manage-main{min-width:0}.page-top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.page-top p{max-width:700px;margin:8px 0 0}.role-chip{display:inline-flex;white-space:nowrap;padding:7px 11px;border:1px solid #cce1d7;border-radius:999px;color:var(--brand);background:#f4fbf7;font-weight:750}.nav-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.nav-actions a.secondary{color:#47534d;background:#f0f2f1}
- .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:26px 0}.metric{padding:17px 18px;border:1px solid var(--line);border-radius:14px;background:#fbfcfb}.metric span{display:block;color:var(--muted);font-size:13px}.metric strong{display:block;margin-top:5px;font-size:27px;letter-spacing:-.03em}.section{margin-top:28px;scroll-margin-top:22px}.section-head{display:flex;justify-content:space-between;gap:16px;align-items:end;margin-bottom:12px}.section-head p{max-width:720px;margin:6px 0 0}.panel{padding:18px;border:1px solid var(--line);border-radius:15px;background:#fff}.privacy-note{display:flex;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:11px;background:#f7f9f8;color:#59665f;font-size:13px}.privacy-note strong{color:var(--ink)}
+  .manage-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:30px}.manage-side{align-self:start;position:sticky;top:24px;min-height:calc(100vh - 114px);padding:4px 22px 4px 2px;border-right:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px;margin-bottom:30px;font-size:17px;font-weight:800}.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--ink);color:#fff;font-size:13px}.side-nav{display:grid;gap:5px}.side-nav a{min-height:40px;padding:0 12px;background:transparent;color:#55615b;font-weight:650}.side-nav a:hover,.side-nav a[aria-current="page"]{background:var(--brand-soft);color:var(--brand)}.nav-count{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:auto;padding:0 6px;border-radius:999px;background:#dcefe6;color:var(--brand);font-size:12px}.side-nav a[aria-current="page"] .nav-count{background:var(--brand);color:#fff}.side-note{margin-top:28px;padding:14px;border-radius:12px;background:#f7f9f8;font-size:13px}.side-note strong{display:block;color:var(--ink)}.manage-main{min-width:0}.page-top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.page-top p{max-width:700px;margin:8px 0 0}.role-chip{display:inline-flex;white-space:nowrap;padding:7px 11px;border:1px solid #cce1d7;border-radius:999px;color:var(--brand);background:#f4fbf7;font-weight:750}.nav-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.nav-actions a.secondary{color:#47534d;background:#f0f2f1}
+  .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:26px 0}.metric{padding:17px 18px;border:1px solid var(--line);border-radius:14px;background:#fbfcfb}.metric span{display:block;color:var(--muted);font-size:13px}.metric strong{display:block;margin-top:5px;font-size:27px;letter-spacing:-.03em}.task-banner{display:flex;justify-content:space-between;gap:20px;align-items:center;margin:24px 0;padding:18px 20px;border:1px solid #cce1d7;border-radius:15px;background:#f4fbf7}.task-banner h2{font-size:17px}.task-banner p{margin:4px 0 0}.task-banner.is-empty{border-color:var(--line);background:#f7f9f8}.section{margin-top:28px;scroll-margin-top:22px}.section-head{display:flex;justify-content:space-between;gap:16px;align-items:end;margin-bottom:12px}.section-head p{max-width:720px;margin:6px 0 0}.panel{padding:18px;border:1px solid var(--line);border-radius:15px;background:#fff}.request-list{display:grid;gap:12px}.request-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;padding:18px;border:1px solid var(--line);border-radius:15px;background:#fff}.request-card h3{font-size:17px}.request-card p{margin:4px 0 0}.request-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;color:var(--muted);font-size:13px}.privacy-note{display:flex;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:11px;background:#f7f9f8;color:#59665f;font-size:13px}.privacy-note strong{color:var(--ink)}
  .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px}.table-hint{display:none;margin:0 0 8px;font-size:12px}table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:13px 14px;text-align:left;border-bottom:1px solid #e8ece9;vertical-align:top}th{color:#56635d;background:#f7f9f7;font-size:12px;letter-spacing:.03em}tr:last-child td{border-bottom:0}td strong{color:var(--ink)}.cell-link{display:inline;margin:0;padding:0;background:transparent;color:var(--brand);font-weight:800}.detail-link{min-height:30px;margin-top:6px;padding:0 9px;font-size:12px}.badge{display:inline-flex;padding:3px 8px;border-radius:999px;background:#edf8f2;color:#075a43;font-size:12px;font-weight:750}.badge.muted{background:#f1f2f1;color:#626b67}.badge.warn{background:#fff0eb;color:#8b321f}form.inline{display:flex;gap:6px;align-items:center}input,select{min-height:38px;border:1px solid #cfd7d2;border-radius:8px;padding:0 9px;font:inherit;max-width:180px}.member-id{font-size:13px;letter-spacing:.03em}.back-link{margin-bottom:20px;background:transparent;padding:0;color:var(--brand)}
  @media(max-width:900px){main{margin:16px auto;padding:20px}.manage-shell{grid-template-columns:1fr;gap:22px}.manage-side{position:static;min-height:0;padding:0 0 18px;border-right:0;border-bottom:1px solid var(--line)}.brand{margin-bottom:14px}.side-nav{display:flex;overflow:auto}.side-nav a{white-space:nowrap}.side-note{display:none}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
- @media(max-width:560px){main{width:100%;margin:0;padding:18px;border:0;border-radius:0;box-shadow:none}.page-top,.section-head{display:block}.role-chip{margin-top:14px}.metrics{grid-template-columns:1fr 1fr}.metric{padding:14px}.metric strong{font-size:23px}.nav-actions a{flex:1;justify-content:center}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}form.inline{align-items:stretch;flex-direction:column}input,select{max-width:none}.table-hint{display:block}.table-wrap{margin-right:-18px;border-right:0;border-radius:12px 0 0 12px}}
+  @media(max-width:560px){main{width:100%;margin:0;padding:18px;border:0;border-radius:0;box-shadow:none}.page-top,.section-head{display:block}.role-chip{margin-top:14px}.metrics{grid-template-columns:1fr 1fr}.metric{padding:14px}.metric strong{font-size:23px}.nav-actions a{flex:1;justify-content:center}.task-banner,.request-card{display:block}.task-banner a,.request-card>a{width:100%;justify-content:center;margin-top:14px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}form.inline{align-items:stretch;flex-direction:column}input,select{max-width:none}.table-hint{display:block}.table-wrap{margin-right:-18px;border-right:0;border-radius:12px 0 0 12px}}
  @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
  </style><a class="skip" href="#main-content">跳到主要内容</a><main id="main-content">${content}</main></html>`);
 }
@@ -624,7 +624,12 @@ async function approvalPage(req, res, id) {
         </div>
       </form>`
     : `<p class="status${row.status === 'failed' ? ' error' : ''}">当前状态：${html(expired && row.status === 'pending' ? 'expired' : row.status)}</p>`;
-  sendHtml(res, 200, '审批站点接入', `${requestDetails(row)}${actions}`);
+  sendHtml(
+    res,
+    200,
+    '审批站点接入',
+    `<a class="back-link" href="${path('/manage/requests')}">← 返回接入记录</a>${requestDetails(row)}${actions}`,
+  );
 }
 
 async function approveRequest(req, res, id) {
@@ -654,7 +659,12 @@ async function approveRequest(req, res, id) {
       "UPDATE enrollment_requests SET status='rejected',bundle_ciphertext=NULL WHERE id=$1 AND status='pending'",
       [id],
     );
-    sendHtml(res, 200, '已拒绝', '<h1>已拒绝</h1><p>目标服务器无法领取任何 Client 凭据。</p>');
+    sendHtml(
+      res,
+      200,
+      '已拒绝',
+      `<a class="back-link" href="${path('/manage/requests')}">← 返回接入记录</a><h1>已拒绝</h1><p>目标服务器无法领取任何 Client 凭据。</p>`,
+    );
     return;
   }
   if (action !== 'approve') {
@@ -680,7 +690,7 @@ async function approveRequest(req, res, id) {
       res,
       200,
       '审批完成',
-      `<h1>审批完成</h1><p class="status">Client 已创建。目标服务器现在可以领取一次性配置。</p>
+       `<a class="back-link" href="${path('/manage/requests')}">← 返回接入记录</a><h1>审批完成</h1><p class="status">Client 已创建。目标服务器现在可以领取一次性配置。</p>
        <dl><dt>Client ID</dt><dd><code>${html(row.client_id)}</code></dd><dt>站点</dt><dd>${html(row.app_origin)}</dd></dl>
        <p>此页面不会显示 Client Secret。</p>`,
     );
@@ -693,7 +703,7 @@ async function approveRequest(req, res, id) {
       res,
       502,
       '创建失败',
-      `<h1>创建失败</h1><p class="status error">${html(error?.message || '中央 Client 创建失败')}</p>
+       `<a class="back-link" href="${path('/manage/requests')}">← 返回接入记录</a><h1>创建失败</h1><p class="status error">${html(error?.message || '中央 Client 创建失败')}</p>
        <p>未向目标服务器发放任何 Secret。</p>`,
     );
   }
@@ -720,6 +730,23 @@ function displayTime(value) {
     : '—';
 }
 
+function requestStatusLabel(status) {
+  return ({
+    pending: '待审批',
+    verifying: '验证中',
+    provisioning: '创建中',
+    approved: '已通过，待领取',
+    consumed: '已完成',
+    rejected: '已拒绝',
+    expired: '已过期',
+    failed: '失败',
+  })[status] || status;
+}
+
+function requestModeLabel(mode) {
+  return mode === 'gateway' ? '手搓站网关' : 'New API / OIDC';
+}
+
 async function managementApi(req, res) {
   const currentActor = await authorizeManagementActor(pool, actor(req));
   const data = await managementData(pool, currentActor);
@@ -739,16 +766,17 @@ async function siteMembersApi(req, res, clientId) {
   sendJson(res, 200, data);
 }
 
-function managementSidebar(currentActor, currentPage = 'overview') {
+function managementSidebar(currentActor, currentPage = 'overview', activeCount = 0, pendingCount = 0) {
   const founder = currentActor.admin;
   const overviewCurrent = currentPage === 'overview' ? ' aria-current="page"' : '';
   const memberCurrent = currentPage === 'members' ? ' aria-current="page"' : '';
+  const requestsCurrent = currentPage === 'requests' ? ' aria-current="page"' : '';
   return `<aside class="manage-side" aria-label="管理台导航">
     <div class="brand"><span class="brand-mark" aria-hidden="true">KAI</span><span>KAI 账号中心</span></div>
     <nav class="side-nav">
       <a href="${path('/manage')}"${overviewCurrent}>总览</a>
       <a href="${path('/manage')}#sites"${memberCurrent}>${founder ? '网站管理' : '我的网站'}</a>
-      ${founder ? `<a href="${path('/manage')}#owners">站长管理</a><a href="${path('/manage')}#requests">接入记录</a>` : ''}
+      ${founder ? `<a href="${path('/manage')}#owners">站长管理</a><a href="${path('/manage/requests')}"${requestsCurrent}>接入记录<span class="nav-count" aria-label="${activeCount} 条正在接入">${activeCount}</span></a>` : ''}
     </nav>
     <div class="side-note"><strong>权限边界</strong>${founder
     ? 'Founder 可查看全部网站并分配站长；不能在此删除 KAI 用户。'
@@ -815,23 +843,65 @@ async function managementPage(req, res) {
          </form></td></tr>`).join('') || '<tr><td class="empty" colspan="6">暂无站长</td></tr>'}
        </tbody></table></div></section>`
     : '';
-  const requestSection = currentActor.admin
-    ? `<section class="section" id="requests"><div class="section-head"><div><h2>最近接入记录</h2><p>用于核对网站接入结果；失败信息不包含 Client Secret。</p></div></div><p class="table-hint">可横向滑动或用键盘方向键查看完整信息</p><div class="table-wrap" tabindex="0" aria-label="最近接入记录表"><table><thead><tr><th>站点</th><th>模式</th><th>状态</th><th>时间</th></tr></thead><tbody>
-       ${data.recentRequests.map(row => `<tr><td>${html(row.app_origin)}<br><code>${html(row.client_id)}</code></td><td>${html(row.mode)}</td><td><span class="badge ${['failed','expired','rejected'].includes(row.status) ? 'warn' : ''}">${html(row.status)}</span>${row.error_message ? `<br><span class="muted">${html(row.error_message)}</span>` : ''}</td><td>${html(displayTime(row.created_at))}</td></tr>`).join('') || '<tr><td class="empty" colspan="4">暂无记录</td></tr>'}
-       </tbody></table></div></section>`
+  const approvalCallout = currentActor.admin
+    ? `<section class="task-banner${data.activeRequests.length || data.pendingRequests.length ? '' : ' is-empty'}" aria-labelledby="approval-summary-title"><div><h2 id="approval-summary-title">${data.pendingRequests.length ? `有 ${data.pendingRequests.length} 条旧版申请需要应急审批` : data.activeRequests.length ? `有 ${data.activeRequests.length} 个网站正在自动接入` : '当前没有正在进行的接入任务'}</h2><p>${data.pendingRequests.length ? '仅旧版 pending 申请需要 Founder 处理；请先核对域名和回调路径。' : '新版接入会在 HTTPS 域名证明通过后自动创建 Client，不需要 Founder 手动批准。'}</p></div><a href="${path('/manage/requests')}">${data.pendingRequests.length ? '处理旧版申请' : '查看接入状态'}</a></section>`
     : '';
   sendHtml(res, 200, currentActor.admin ? 'Founder 管理台' : '站长工作台', `
-    <div class="manage-shell">${managementSidebar(currentActor)}<div class="manage-main">
+    <div class="manage-shell">${managementSidebar(currentActor, 'overview', data.activeRequests.length, data.pendingRequests.length)}<div class="manage-main">
       <header class="page-top"><div><p class="eyebrow">KAI UNIFIED LOGIN</p><h1>账号与网站</h1>
       <p>你好，${html(currentActor.name || currentActor.username || 'KAI 用户')}。这里汇总统一登录已接入的网站、站长归属和各站用户活动。</p></div>
       <span class="role-chip">${currentActor.admin ? 'Founder 全局视图' : '站长 · 仅名下网站'}</span></header>
-      <div class="nav-actions"><a href="https://log.kai.com/">接入新网站</a><a class="secondary" href="${path('/api/manage/summary')}">JSON API</a></div>
-      <div class="metrics" aria-label="管理数据概览"><div class="metric"><span>${currentActor.admin ? '全部网站' : '名下网站'}</span><strong>${metrics.sites}</strong></div><div class="metric"><span>${currentActor.admin ? '已登记站长' : '当前权限'}</span><strong>${currentActor.admin ? metrics.owners : '站长'}</strong></div><div class="metric"><span>站点用户记录</span><strong>${metrics.users ?? '—'}</strong></div><div class="metric"><span>累计登录</span><strong>${metrics.logins ?? '—'}</strong></div></div>
+       <div class="nav-actions"><a href="https://log.kai.com/">接入新网站</a><a class="secondary" href="${path('/api/manage/summary')}">JSON API</a></div>
+       ${approvalCallout}
+       <div class="metrics" aria-label="管理数据概览"><div class="metric"><span>${currentActor.admin ? '全部网站' : '名下网站'}</span><strong>${metrics.sites}</strong></div><div class="metric"><span>${currentActor.admin ? '已登记站长' : '当前权限'}</span><strong>${currentActor.admin ? metrics.owners : '站长'}</strong></div><div class="metric"><span>站点用户记录</span><strong>${metrics.users ?? '—'}</strong></div><div class="metric"><span>累计登录</span><strong>${metrics.logins ?? '—'}</strong></div></div>
       <section class="section" id="sites"><div class="section-head"><div><h2>${currentActor.admin ? '网站组合' : '我的网站'}</h2><p>用户数来自网站在 KAI 登录成功后的匿名上报；同一 KAI 账号在不同网站会分别形成一条站点记录。</p></div></div>
       <div class="privacy-note"><span aria-hidden="true">ⓘ</span><span><strong>这里的“首次接入”不是全局账号注册时间。</strong> 后台不向站长公开密码、Passkey、Token，也不提供删除中央 KAI 账号的操作。</span></div>
       <p class="table-hint">可横向滑动或用键盘方向键查看完整信息</p><div class="table-wrap" tabindex="0" aria-label="网站组合表"><table><thead><tr><th>网站</th><th>接入状态</th><th>站长</th><th>用户记录</th><th>累计登录</th><th>最近活动</th></tr></thead><tbody>
       ${siteRows || '<tr><td class="empty" colspan="6">暂无网站</td></tr>'}</tbody></table></div></section>
-      ${ownerSection}${requestSection}
+       ${ownerSection}
+    </div></div>`);
+}
+
+async function managementRequestsPage(req, res) {
+  let currentActor;
+  try {
+    currentActor = await authorizeManagementActor(pool, actor(req));
+  } catch (error) {
+    sendHtml(res, error?.status || 403, '暂无审批权限', `<h1>暂无审批权限</h1><p>${html(error.message)}</p>`);
+    return;
+  }
+  if (!currentActor.admin) {
+    sendHtml(res, 403, '暂无审批权限', '<h1>暂无审批权限</h1><p>只有 Founder 可以审批新网站接入；站长无需处理这一步。</p>');
+    return;
+  }
+
+  const data = await managementData(pool, currentActor);
+  const activeCards = data.activeRequests.map(row => `<article class="request-card">
+    <div><h3>${html(row.app_origin.replace(/^https:\/\//, ''))}</h3><p><code>${html(row.client_id)}</code></p>
+    <div class="request-meta"><span class="badge">${html(requestStatusLabel(row.status))}</span><span>${html(requestModeLabel(row.mode))}</span><span>回调 <code>${html(row.callback_path)}</code></span><span>有效至 ${html(displayTime(row.expires_at))}</span></div></div>
+    <span class="muted">自动处理中</span>
+  </article>`).join('');
+  const pendingCards = data.pendingRequests.map(row => `<article class="request-card">
+    <div><h3>${html(row.app_origin.replace(/^https:\/\//, ''))}</h3><p><code>${html(row.client_id)}</code></p>
+    <div class="request-meta"><span>${html(requestModeLabel(row.mode))}</span><span>回调 <code>${html(row.callback_path)}</code></span><span>站长 ${html(row.owner_username || '未填写')}</span><span>有效至 ${html(displayTime(row.expires_at))}</span></div></div>
+    <a href="${path(`/approve/${row.id}`)}" aria-label="查看并审批 ${html(row.app_origin)}">查看并审批</a>
+  </article>`).join('');
+  const historyRows = data.recentRequests.map(row => {
+    const warning = ['failed', 'expired', 'rejected'].includes(row.status) ? ' warn' : '';
+    const stillPending = row.status === 'pending' && new Date(row.expires_at).getTime() > Date.now();
+    return `<tr><td><strong>${html(row.app_origin.replace(/^https:\/\//, ''))}</strong><br><code>${html(row.client_id)}</code></td><td>${html(requestModeLabel(row.mode))}</td><td><span class="badge${warning}">${html(requestStatusLabel(row.status))}</span>${row.error_message ? `<br><span class="muted">${html(row.error_message)}</span>` : ''}</td><td>${html(displayTime(row.created_at))}</td><td>${stillPending ? `<a class="detail-link" href="${path(`/approve/${row.id}`)}">审批</a>` : '—'}</td></tr>`;
+  }).join('');
+
+  sendHtml(res, 200, '接入状态与记录', `
+    <div class="manage-shell">${managementSidebar(currentActor, 'requests', data.activeRequests.length, data.pendingRequests.length)}<div class="manage-main">
+      <header class="page-top"><div><p class="eyebrow">KAI UNIFIED LOGIN</p><h1>接入状态与记录</h1>
+      <p>新版接入在 HTTPS 域名证明通过后自动创建 Client，不需要管理员人工批准；这里只展示进度与结果。</p></div>
+      <span class="role-chip">${data.activeRequests.length} 个进行中</span></header>
+      <section class="section" aria-labelledby="active-title"><div class="section-head"><div><h2 id="active-title">自动接入进度</h2><p>正常顺序为“验证域名 → 自动创建 → 等待目标服务器领取 → 已完成”。</p></div></div>
+      ${activeCards || '<div class="panel empty"><strong>当前没有正在接入的网站</strong><p>如果接入 AI 说“等待管理员审批”，说明它没有按最新版流程继续：应完成域名证明并执行 complete，而不是让你来后台找按钮。</p></div>'}</section>
+      ${data.pendingRequests.length ? `<section class="section" aria-labelledby="pending-title"><div class="section-head"><div><h2 id="pending-title">旧版应急审批</h2><p>只有历史 pending 请求会出现在这里；进入详情后可通过或拒绝。</p></div></div>${pendingCards}</section>` : ''}
+      <section class="section" aria-labelledby="history-title"><div class="section-head"><div><h2 id="history-title">最近接入记录</h2><p>用于区分已完成、已过期、已拒绝和失败的申请；这里不显示 Client Secret。</p></div></div>
+      <p class="table-hint">可横向滑动或用键盘方向键查看完整信息</p><div class="table-wrap" tabindex="0" aria-label="最近接入记录表"><table><thead><tr><th>站点</th><th>模式</th><th>状态</th><th>发起时间</th><th>操作</th></tr></thead><tbody>${historyRows || '<tr><td class="empty" colspan="5">暂无接入记录</td></tr>'}</tbody></table></div></section>
     </div></div>`);
 }
 
@@ -1000,6 +1070,10 @@ const server = createServer(async (req, res) => {
     }
     if (current.pathname === path('/manage') && req.method === 'GET') {
       await managementPage(req, res);
+      return;
+    }
+    if (current.pathname === path('/manage/requests') && req.method === 'GET') {
+      await managementRequestsPage(req, res);
       return;
     }
     const siteMembersPageRoute = current.pathname.match(new RegExp(`^${BASE_PATH}/manage/sites/([a-z0-9][a-z0-9-]{1,50})$`));

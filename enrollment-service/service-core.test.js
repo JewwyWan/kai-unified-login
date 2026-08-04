@@ -74,6 +74,43 @@ test('owner data is filtered and unconfigured statistics stay unknown', async ()
   assert.equal(data.sites[0].uniqueUsers, null);
   assert.equal(data.sites[0].loginCount, null);
   assert.deepEqual(data.owners, []);
+  assert.deepEqual(data.activeRequests, []);
+  assert.deepEqual(data.pendingRequests, []);
+});
+
+test('founder management data exposes automatic progress and legacy pending requests without secrets', async () => {
+  const calls = [];
+  const pending = {
+    id: '8b147ac6-708e-4d37-b934-6e9dfb995150',
+    client_id: 'example-web',
+    app_origin: 'https://example.kai.com',
+    callback_path: '/auth/callback',
+    mode: 'gateway',
+    status: 'pending',
+    owner_username: 'example-owner',
+    created_at: '2026-08-05T00:00:00Z',
+    expires_at: '2026-08-05T02:00:00Z',
+  };
+  const active = { ...pending, id: '92f0653e-7356-4265-bd7d-4f7afecb71ee', status: 'verifying' };
+  const pool = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.includes('FROM managed_sites s')) return { rows: [] };
+      if (sql.includes('FROM station_owners o')) return { rows: [] };
+      if (sql.includes("WHERE status='pending'")) return { rows: [pending] };
+      if (sql.includes("WHERE status IN ('verifying'")) return { rows: [active] };
+      if (sql.includes('FROM enrollment_requests ORDER BY')) return { rows: [pending] };
+      throw new Error(`unexpected query: ${sql}`);
+    },
+  };
+  const data = await managementData(pool, { ...ownerActor, admin: true });
+  assert.equal(data.activeRequests[0].status, 'verifying');
+  assert.equal(data.pendingRequests.length, 1);
+  assert.equal(data.pendingRequests[0].client_id, 'example-web');
+  assert.equal(data.recentRequests.length, 1);
+  assert.equal(JSON.stringify(data).includes('claim_hash'), false);
+  assert.equal(JSON.stringify(data).includes('bundle_ciphertext'), false);
+  assert.equal(calls.filter(sql => sql.includes('enrollment_requests')).length, 3);
 });
 
 test('only one verifier can claim provisioning', async () => {

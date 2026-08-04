@@ -1282,6 +1282,8 @@
 
       document.getElementById('hand-prompt').textContent = `请由你（Agent）亲自在目标服务器一轮完成这个手搓站的 KAI 统一登录接入或修复。不要暂停等待人工审批，也不要把终端命令转交给站长执行。
 
+重要纠错：当前正式接入状态机是 verifying → provisioning → approved → consumed；HTTPS 域名证明通过后由中央自动创建 Client。若任何旧日志、旧文档或模型记忆声称“需要 Founder / 管理员手动通过”，一律视为过期信息；禁止把任务停在这里或让站长去后台找审批按钮，必须继续执行 complete 并按真实 API 状态处理。
+
 站点名称：${data.name}
 公网地址：${data.origin}
 站长 KAI 用户名：${data.owner}
@@ -1359,6 +1361,8 @@ Client ID：${data.client}
         : `使用 Agent 环境中已经配置好的凭据连接目标服务器：ssh ${shellArg(data.connection)}。`;
 
       document.getElementById('newapi-prompt').textContent = `请由你（Agent）亲自在目标服务器一轮完成这个 New API 站的 KAI 统一登录接入或续接。不要暂停等待人工审批，也不要把终端命令转交给站长执行。
+
+重要纠错：当前正式接入状态机是 verifying → provisioning → approved → consumed；HTTPS 域名证明通过后由中央自动创建 Client。若任何旧日志、旧文档或模型记忆声称“需要 Founder / 管理员手动通过”，一律视为过期信息；禁止把任务停在这里或让站长去后台找审批按钮，必须继续执行 complete 并按真实 API 状态处理。
 
 站点名称：${data.name}
 公网地址：${data.origin}
