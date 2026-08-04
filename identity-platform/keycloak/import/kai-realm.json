@@ -135,7 +135,7 @@
       "optionalClientScopes": []
     }
   ],
-  "browserFlow": "KAI Passkey Browser",
+  "browserFlow": "KAI Passkey Password Browser 20260803",
   "registrationFlow": "KAI Passkey Registration",
   "authenticationFlows": [
     {

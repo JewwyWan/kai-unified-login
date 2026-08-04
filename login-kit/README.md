@@ -38,7 +38,7 @@ client-id
 /var/lib/kai-login/kai-login-sites/supplier/nginx.conf
 ```
 
-完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/登录。完成单客户端灰度的站点可使用已有 Passkey 直接登录，或使用邮箱/用户名 + 密码直接登录；当前生产仅 PMAI 启用该流程，其他 Client 不会自动切换。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
+完成后访问 `https://supplier.kai.com`，未登录用户会自动进入 KAI 注册/登录。所有业务 Client 默认继承 Realm 全局双路径：使用已有 Passkey 直接登录，或使用邮箱/用户名 + 密码直接登录。所有已登录 KAI 用户默认获得站点普通 `user` 身份；`admin` 只能由平台管理员单独授予。
 
 ### 网站在其他服务器
 
@@ -161,7 +161,7 @@ POST /auth/backchannel-logout
 - Backchannel logout 验签及持久 replay 防护
 - 登录成功后仅向中央上报基于 `iss + sub` 的匿名稳定键；每站独立上报 Token，失败不阻断用户登录
 - 应用会话 idle 30 分钟、absolute 8 小时
-- PMAI 灰度浏览器登录支持 Passkey，或邮箱/用户名 + 密码，两种方式成功后都直接完成登录
+- Realm 全局浏览器登录支持 Passkey，或邮箱/用户名 + 密码，两种方式成功后都直接完成登录
 - 新用户注册必须填写邮箱和密码，邮箱作为新账号标识且不再强制另填用户名；Passkey 可选，普通用户不得被强制配置 TOTP、恢复码或 Authenticator App
 
 ## 上线验收

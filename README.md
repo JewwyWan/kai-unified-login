@@ -1,12 +1,12 @@
 # KAI Unified Login
 
-KAI 统一账号与异机站点接入系统。PMAI 灰度登录提供两种同等效力的方式：已有 Passkey 可直接进入，
+KAI 统一账号与异机站点接入系统。Realm 全局登录提供两种同等效力的方式：已有 Passkey 可直接进入，
 已有密码 credential 时可使用邮箱或用户名 + 密码直接进入；新注册账号会立即具备密码路径。公司成员或访客只注册一个
 KAI Account，即可登录不同的 `*.kai.com` 网站；每个网站仍使用独立 OIDC
 Client、独立 Secret 和 Host-only Cookie。
 
-当前生产灰度仅对 `pmai-web` 使用客户端级 Browser Flow Override 启用混合认证；
-Realm 全局 Browser Flow 暂未切换，其他现有 Client 仍保持原流程，需另行灰度和验收。
+Realm 全局 Browser Flow 绑定 Passkey/密码双路径；所有现有和未来 Client 默认继承，
+业务 Client 不使用特殊 Browser Flow Override。
 
 ## 在线入口
 
@@ -28,7 +28,8 @@ Realm 全局 Browser Flow 暂未切换，其他现有 Client 仍保持原流程�
 ├─ identity-platform/     # Keycloak、PostgreSQL、Realm 模板与反向代理配置
 └─ docs/
    ├─ architecture.md
-   └─ acceptance.md
+   ├─ acceptance.md
+   └─ realm-simple-auth-runbook.md
 ```
 
 ## 最短接入流程
@@ -70,7 +71,7 @@ sudo /opt/kai-login-kit/bin/kai-enroll complete native REQUEST_ID
 - Secret、密码、TOTP 动态码、恢复码、Passkey、Cookie 和完整 Token 不进入网页、聊天、Git 或公开日志。
 - 普通用户登录不得强制配置 TOTP、恢复码、Authenticator App 或 Passkey；新用户注册只强制邮箱和符合策略的密码，邮箱作为新账号标识，Passkey 登记始终可跳过。
 - 历史 Passkey-only 用户不会被阻断登录或被写入未知密码；应在仍可使用 Passkey 时，从 KAI Account 的“Signing in”页面自愿设置自己的密码，再把密码作为异机备用路径。
-- 当前只有已单独灰度的 Client 接受密码路径；仍跟随 Realm 全局 Passkey-only 流程的站点不会自动获得密码登录。SMTP 上线前，注册邮箱也只是未验证的登录标识，不能作为账号所有权证明。
+- 所有业务 Client 默认继承 Realm 全局双路径，无需额外开通密码登录。SMTP 上线前，注册邮箱只是未验证的登录标识，不能作为账号所有权证明。
 - 每站独立 Client、精确回调地址和 Host-only Cookie。
 - 默认关闭 implicit、direct grant、service account、device grant 和 CIBA。
 - 新用户始终是普通用户；`admin` 必须由管理员单独授予。

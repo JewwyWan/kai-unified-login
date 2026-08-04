@@ -161,11 +161,11 @@ checkFlow('KAI Passkey Registration registration form', false, [
   ['registration-terms-and-conditions', 'DISABLED', 70]
 ]);
 
-assert(realm.browserFlow === 'KAI Passkey Browser', 'Realm 全局 browserFlow 不得在灰度期间切换');
+assert(realm.browserFlow === 'KAI Passkey Password Browser 20260803', 'Realm 全局 browserFlow 必须绑定 Passkey/密码双路径');
 assert(realm.registrationFlow === 'KAI Passkey Registration', '注册流程绑定不正确');
 for (const item of realm.clients || []) {
   const override = item.authenticationFlowBindingOverrides?.browser;
-  if (item.clientId !== 'pmai-web') assert(override !== 'KAI Passkey Password Browser 20260803', `${item.clientId} 不得提前切换双路径认证`);
+  assert(!override, `${item.clientId} 不得设置特殊 Browser Flow Override，必须继承 Realm 全局双路径`);
 }
 
 const forbiddenAuthenticators = new Set(['auth-otp-form', 'auth-recovery-authn-code-form']);

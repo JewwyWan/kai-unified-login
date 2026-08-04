@@ -60,12 +60,18 @@
 - v1.3.6 安装包 SHA-256：`9576942bb707ff682966f4b35c2e2258df7df093404ee282ed5d40218fa819ca`；生产下载与指南公布值一致。
 - 真实新用户使用邮箱和密码注册，Passkey 与邮箱/已有用户名 + 密码两条直达登录路径，以及站长本人首次进入管理页，仍需要由本人完成交互式浏览器验收。
 
-## 2026-08-03 PMAI 认证纠偏生产验收记录
+## 2026-08-04 Realm 全局认证纠偏生产验收记录
 
-- `pmai-web` 的客户端级 Browser Flow Override 已切换到 `KAI Passkey Password Browser 20260803`；Realm 全局仍绑定 `KAI Passkey Browser`，其他 Client 未切换。
+- Realm 全局 Browser Flow 已绑定 `KAI Passkey Password Browser 20260803`；业务 Client 不保留特殊 Browser Flow Override，所有现有和未来 Client 默认继承全局双路径。
 - Keycloak 26.3.1 已以 `passkeys:v1` 功能启动，运行时 `PASSKEYS enabled=true`；Realm 的 `webAuthnPolicyPasswordlessPasskeysEnabled=true`，登录首页显式提供 Passkey 入口并保留邮箱/用户名输入。
 - 受控 Chrome/Edge E2E 已全部通过：邮箱和密码注册直达、可选登记 Passkey、Passkey 直达、Chrome 密码直达、Edge 无 Passkey 时密码直达。每次成功登录后 `/api/me` 为 200，退出后为 401。
 - 上述每条成功路径均检查 URL 历史，不存在 `/login-actions/required-action`；没有出现 Mobile Authenticator、TOTP、恢复码或强制 Passkey 配置页面。
 - `CONFIGURE_TOTP` 与 `CONFIGURE_RECOVERY_AUTHN_CODES` 已禁用且不是默认动作；`webauthn-register-passwordless` 保持可用但不是默认动作。历史强制动作已从受影响用户移除，没有删除任何现有凭据。
 - 新用户注册必须填写邮箱和密码，邮箱作为账号标识且不再强制另填用户名；不登记 Passkey 仍可完成注册。真实换机后的 Passkey 可见性仍取决于凭据提供方，但密码路径独立且同等有效，不依赖 Passkey 同步。
 - 4 个历史 Passkey-only 账号仍没有用户本人知晓的密码；不得为其静默生成密码或重新添加阻断式 `UPDATE_PASSWORD`。账号本人应在仍可使用 Passkey 时，从 KAI Account 的“Signing in”页面自愿设置自己的密码。
+- 同一个一次性账号从 PMAI 完成邮箱和密码注册后，使用现有 KAI SSO 会话分别回调 Paddi、2027 与 TalentSift；四站 `/api/me` 均返回相同邮箱、普通 `user` 角色，四个业务数据库记录的 Keycloak subject 完全一致。
+- PMAI、Paddi、2027 与 TalentSift 又分别在无旧 Cookie 的隔离浏览器上下文中使用同一邮箱和密码登录；四站都显示 Passkey 入口，密码提交、Authorization Code 回调和 `/api/me` 全部成功，导航历史均无 required-action。
+- 一次性账号及四站共 8 条应用会话已精确删除；Keycloak、四站网关/应用/数据库与 Nginx 后置健康审计通过，PMAI Client Secret 与变更前一致。
+- 第二个一次性账号保留 password credential，并通过 Keycloak 官方应用发起动作主动登记 resident Passkey；服务器确认 credential 类型同时包含 `password` 与 `webauthn-passwordless`，普通账号仍没有默认 Required Action。
+- 使用只驻留于测试进程内存的虚拟 Passkey，明确点击 Passkey 入口依次登录 PMAI、Paddi、2027 与 TalentSift；四站回调、`/api/me`、相同 Keycloak subject 和普通 `user` 角色全部通过，无 required-action。该测试证明同一可用凭据可跨 Client 认证，不把虚拟凭据克隆等同于真实平台的云同步体验。
+- 第二个一次性账号及 PMAI 3 条、Paddi 1 条、2027 1 条、TalentSift 1 条应用会话也已精确删除，测试 credential 未写入文件或日志。

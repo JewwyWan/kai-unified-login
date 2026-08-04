@@ -760,7 +760,7 @@
       <div class="shell">
         <span class="eyebrow"><span class="dot"></span>AI 快速接入</span>
         <h1><span>将网站加入</span><span>KAI 统一登录</span></h1>
-        <p class="hero-copy">填入关键信息，一键生成提示词，喂给你的 Agent 进行部署。</p>
+        <p class="hero-copy">填入关键信息，一键生成提示词，喂给你的 Agent 进行部署。用户只需注册一个 KAI Account，即可登录所有已接入站点。</p>
 
         <div class="type-heading">
           <span>选择你要部署 KAI 登录的站点类型</span>
@@ -988,7 +988,7 @@
             <ol>
               <li>在目标服务器安装 Login Kit，运行带站长用户名的 <code>kai-enroll request gateway</code>。</li>
               <li>临时发布中央返回的 HTTPS 域名证明，再直接运行 <code>kai-enroll complete gateway</code> 自动验证并开通。</li>
-              <li>让 Nginx 转到本机登录网关并验证公网无绕过。若中央已为该 Client 启用双路径灰度，再验证注册邮箱和密码、Passkey 与密码直达；否则明确报告 <code>CLIENT_AUTH_FLOW_NOT_ENABLED</code>，不得假报双路径通过。</li>
+              <li>让 Nginx 转到本机登录网关并验证公网无绕过；所有 Client 默认继承 Realm 全局双路径，验证注册邮箱和密码、Passkey 与密码均可直达。</li>
             </ol>
           </div>
           <div class="manual-box">
@@ -996,7 +996,7 @@
             <ol>
               <li>备份数据库，运行带站长用户名的 <code>kai-enroll request native</code>，发布 HTTPS 域名证明。</li>
               <li>目标机领取配置，在 New API 后台填写 KAI OIDC 信息。</li>
-              <li>打开 OIDC 登录和新用户注册并验证普通用户与旧 Token。若中央已为该 Client 启用双路径灰度，再验证注册邮箱和密码、Passkey 与密码直达；否则明确报告 <code>CLIENT_AUTH_FLOW_NOT_ENABLED</code>，不得假报双路径通过。</li>
+              <li>打开 OIDC 登录和新用户注册并验证普通用户与旧 Token；所有 Client 默认继承 Realm 全局双路径，验证注册邮箱和密码、Passkey 与密码均可直达。</li>
             </ol>
             <div class="warning">不要给 <code>/v1/*</code> 套浏览器登录网关，否则 API 客户端会收到 302。</div>
           </div>
@@ -1294,6 +1294,7 @@ Client ID：${data.client}
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止。不要附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}，不扫描、不重启、不修改同机无关站点。
 5. 本轮只部署外层登录网关，不重写应用源码、不迁移数据库、不删除原登录。若 KAI 登录后仍出现原站登录，只报告 APP_AUTH_REMAINS 和对应路由，留作独立适配任务。不要自动操作或索取任何浏览器登录凭据（Passkey、密码、TOTP 动态码或恢复码）；两条登录路径只由站长本人验收。
+6. 统一身份必须使用 https://id.kai.com/realms/kai；本站只能作为独立 OIDC Client，不得自建 Realm、复制 KAI 用户或收集 KAI 密码。用户在任一接入站注册的是同一个 KAI Account，可用它登录所有接入站；本站若保存本地资料，只能以严格验证后的 iss + sub 关联，不能以邮箱作为永久主键。
 
 先执行：
 1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
@@ -1314,7 +1315,7 @@ Client ID：${data.client}
 5. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载。若 complete 失败，不切换业务流量、不重复 consume，只修复第一条明确错误并在请求有效期内重试。
 6. 执行 kai-site verify；确认网关容器内可达源站后，备份并仅切换该域名的网页流量到生成的 Nginx 配置，nginx -t 通过再热加载。
 
-最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；未登录 HTML 跳转到 id.kai.com；/api/me 未登录为 401；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后恢复。先识别中央是否已为该 Client 启用 Passkey/密码双路径；Agent 不得自行修改 Realm 全局流程或其他 Client。若未启用，只报告 CLIENT_AUTH_FLOW_NOT_ENABLED 并把双路径验收列为未完成。若已启用，交互式浏览器验收只留给站长本人：先确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入，再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回跳本站并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳本站并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
+最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；未登录 HTML 跳转到 id.kai.com；/api/me 未登录为 401；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后恢复。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：先确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入，再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回跳本站并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳本站并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Secret、密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
     }
@@ -1361,6 +1362,7 @@ KAI Discovery：${discoveryUrl}
 3. 如果当前 Agent 无法进入服务器，只返回“ACCESS_REQUIRED: Agent 当前无法进入 ${data.connection}；请把原提示词交给已具备该服务器访问权限的 Agent。”然后停止，不附带让站长执行的命令。
 4. 只处理 ${data.origin} 与 Client ${data.client}；不扫描同机无关项目，不修改 New API 源码，不直接写数据库伪造 OIDC 支持。
 5. 只使用 New API 自带 OIDC。KAI 负责认证；New API 继续管理 Root、额度、分组、角色和 API Token。新 KAI 用户默认普通用户。
+6. 统一身份必须使用 https://id.kai.com/realms/kai；本站只能作为独立 OIDC Client，不得自建 Realm、复制 KAI 凭据或收集 KAI 密码。用户在任一接入站注册的是同一个 KAI Account，可用它登录所有接入站；本地用户只能关联严格验证后的 iss + sub，不能以邮箱作为永久身份主键。
 
 先执行（目标 3 分钟）：
 1. 安装或原地升级官方 Login Kit 1.3.6，并严格校验 SHA-256：${installKitCommand}
@@ -1379,7 +1381,7 @@ KAI Discovery：${discoveryUrl}
 
 配置规则：保留受保护的 Root 恢复登录；开启 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
 
-最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；重启后配置保留；/v1/* 不发生浏览器 302；原 API Token 仍可用；普通新用户不能成为 Root/admin。先识别中央是否已为该 Client 启用 Passkey/密码双路径；Agent 不得自行修改 Realm 全局流程或其他 Client。若未启用，只报告 CLIENT_AUTH_FLOW_NOT_ENABLED 并把双路径验收列为未完成。若已启用，交互式浏览器验收只留给站长本人：先确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入，再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回调本站并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调本站并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
+最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；重启后配置保留；/v1/* 不发生浏览器 302；原 API Token 仍可用；普通新用户不能成为 Root/admin。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：先确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名输入，再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 直接登录、回调本站并退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调本站并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Client Secret、Root 密码、用户密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、数据库口令、完整 Token 或 enrollment-state。最后只返回所选分支、真实版本与入口、实际改动、proof 已清理、自动验证、回滚方法、STATUS_URL 和浏览器验收链接。`;
     }

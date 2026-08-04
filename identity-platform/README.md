@@ -7,9 +7,8 @@ KAI 统一身份平台首期实现。身份服务使用 Keycloak，业务站点�
 - Realm：`kai`
 - 身份域名：`https://id.kai.com`
 - 首个客户端：TalentSift (`https://talentsift.kai.com`)
-- Realm 默认认证：WebAuthn Passwordless / Passkey（`KAI Passkey Browser`）
-- 双路径认证灰度：仅生产 `pmai-web` 客户端覆盖为 `KAI Passkey Password Browser 20260803`，已有 Passkey 可直接登录，或使用邮箱/用户名 + 密码直接登录；两种方式同等有效
-- TalentSift 与其他客户端尚未切换混合认证，仍跟随 Realm 默认流程
+- Realm 默认认证：Passkey 或邮箱/用户名 + 密码（`KAI Passkey Password Browser 20260803`），两种方式同等有效
+- TalentSift、PMAI 与所有现有和未来业务 Client 默认继承 Realm 全局 Browser Flow，不使用客户端级 Browser Flow Override
 - 禁用 implicit flow、password grant/direct grant、device grant 和 CIBA
 - 业务账户永久键：严格验证后的 `iss + sub`
 
@@ -67,9 +66,9 @@ backchannel logout:  https://talentsift.kai.com/auth/backchannel-logout
 4. 普通用户通过公开注册创建账号时必须填写邮箱和符合策略的密码，邮箱作为新账号标识且不再强制另填用户名；Passkey 登记可选，不得默认分配 TOTP、恢复码或 Passkey required action。管理员预创建的账号如分配了临时密码，还需先完成密码更新。
 5. SMTP 配置完成前，不开放无人值守的账号恢复。
 
-### PMAI 双路径认证与可选 Passkey
+### Realm 全局双路径认证与可选 Passkey
 
-PMAI 流程把 Passkey 与密码作为两种同等有效的登录方式：
+Realm 全局流程把 Passkey 与密码作为两种同等有效的登录方式：
 
 ```text
 输入邮箱或已有用户名
@@ -79,7 +78,7 @@ PMAI 流程把 Passkey 与密码作为两种同等有效的登录方式：
 
 任一路径认证成功后都直接完成 OIDC 登录，不得再进入 Mobile Authenticator、恢复码或强制 Passkey 配置页面。新注册账号立即具备密码路径；历史 Passkey-only 用户不会被强制改密阻断登录，应在仍可使用 Passkey 时进入 KAI Account 的“Signing in”页面自愿设置自己的密码。用户可自愿登记 Passkey，但不能删除密码 credential，否则会重新引入换设备后无法登录的风险。密码、TOTP 动态码、恢复码和 Passkey 不得进入日志、聊天、截图、Realm 模板或 Git。
 
-Keycloak 26.3.1 必须以 `KC_FEATURES=passkeys:v1` 启动，并在 Realm 设置 `webAuthnPolicyPasswordlessPasskeysEnabled=true`，登录页才会同时提供显式 Passkey 按钮和邮箱/用户名输入框。Realm 全局 `browserFlow` 在灰度期间继续保持 `KAI Passkey Browser`；生产环境仅通过 `pmai-web` 的客户端级 Browser Flow Override 指向 `KAI Passkey Password Browser 20260803`，不得顺带切换 TalentSift 或其他客户端。
+Keycloak 26.3.1 必须以 `KC_FEATURES=passkeys:v1` 启动，并在 Realm 设置 `webAuthnPolicyPasswordlessPasskeysEnabled=true`，登录页才会同时提供显式 Passkey 按钮和邮箱/用户名输入框。Realm 全局 `browserFlow` 绑定 `KAI Passkey Password Browser 20260803`；所有业务 Client 继承全局绑定，不设置特殊 Browser Flow Override。
 
 正式环境至少需要两名使用独立强密码的实名管理员。Passkey 对管理员和普通用户都属于可选增强项，不能成为完成注册或登录的前置条件。全部管理员验证完成后才能删除或禁用 master bootstrap admin，并轮换 bootstrap secret。
 
@@ -100,7 +99,7 @@ Keycloak 26.3.1 必须以 `KC_FEATURES=passkeys:v1` 启动，并在 Realm 设置
 
 ## 恢复边界
 
-当前保持 `resetPasswordAllowed=false`，SMTP 后置，不开放邮箱自助找回。Passkey 不在当前设备时，灰度客户端直接使用邮箱/用户名 + 密码；密码不可用但账号仍有可用 Passkey 时可用 Passkey 登录。两者都不可用时，由管理员人工核验身份，撤销旧凭据和全部业务会话，再设置新密码；Passkey 仍由用户自行决定是否登记。不得把邮箱地址当 SMTP 密码，也不得通过业务站点收集 KAI 密码。
+当前保持 `resetPasswordAllowed=false`，SMTP 后置，不开放邮箱自助找回。Passkey 不在当前设备时，任一业务 Client 都可直接使用邮箱/用户名 + 密码；密码不可用但账号仍有可用 Passkey 时可用 Passkey 登录。两者都不可用时，由管理员人工核验身份，撤销旧凭据和全部业务会话，再设置新密码；Passkey 仍由用户自行决定是否登记。不得把邮箱地址当 SMTP 密码，也不得通过业务站点收集 KAI 密码。
 
 SMTP 与邮箱验证启用前，注册邮箱只是未验证的登录标识，不能作为邮箱所有权证明。唯一邮箱可能被他人抢先注册；必须保留注册限速、管理员人工申诉与更正流程，不得仅凭来信地址重置或转移账号。
 
@@ -120,4 +119,4 @@ docker compose exec -T keycloak-db pg_dump -U "$KC_DB_USER" -d "$KC_DB_NAME" -Fc
 
 每个站点必须使用独立 Client ID、Client Secret、精确 Redirect URI 和 Web Origin。禁止通配符回调，业务表只保存 `iss + sub`，不得以邮箱作为永久主键。
 
-新客户端不会因 Realm 中存在混合流程而自动切换。完成单客户端测试、备份和回滚演练后，才能为该客户端单独设置 Browser Flow Override；不得直接修改 Realm 全局 `browserFlow` 扩大灰度范围。
+新客户端创建后自动继承 Realm 全局双路径。业务 Client 不得设置特殊 Browser Flow Override；变更全局认证流程前必须完成备份、全站兼容性验收和回滚演练。
