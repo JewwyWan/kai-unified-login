@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the KAI connected-site list every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+Unit=kai-connected-sites-refresh.service
+
+[Install]
+WantedBy=timers.target

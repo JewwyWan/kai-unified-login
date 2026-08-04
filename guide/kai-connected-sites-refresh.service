@@ -1,0 +1,15 @@
+[Unit]
+Description=Refresh the public KAI connected-site list
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kai-refresh-connected-sites
+User=root
+Group=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/data/paddi/kai-login-guide

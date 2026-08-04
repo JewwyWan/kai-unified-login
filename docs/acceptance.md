@@ -109,3 +109,11 @@
 - Enrollment Service 1.2.2 单元/安全测试 22 项通过；生产 Broker/Gateway 均为 healthy，匿名管理请求仍返回 401，Founder 内部冒烟页返回 200 且不含 Claim、密文或 Secret 字段。
 - 生产接入状态为 7 条已完成、6 条已过期、0 条进行中、0 条旧版待审批；未修改任何 Keycloak Client 或中央用户数据。
 - `log.kai.com` 生产文件 SHA-256 为 `965c4e2d2aad21901ed58718eb88189c0a18c9a74dfce2050a10d03b3be82af9`。回滚点：`/data/paddi/backups/kai-enrollment-approval-ui-20260804T164232Z`（数据库与原 1.2.0）和 `/data/paddi/backups/kai-enrollment-status-ui-20260804T164847Z`（1.2.1 与指南）。
+
+## 2026-08-05 首页已接入站点小时同步
+
+- `kai-connected-sites-refresh.timer` 每个整点从中央 `managed_sites` 读取 `status='active'` 的站点并原子更新 `connected-sites.json`；timer 启用持久补跑，首次部署已立即执行。
+- 对外 JSON 只包含站点 HTTPS origin 和生成时间，不包含 Client ID、站长、用户统计、Token、Secret 或数据库连接信息；JSON 同源读取并单独使用 60 秒缓存。
+- 首页卡片由 JSON 安全创建 DOM，不使用远端 HTML；未知站点使用域名前缀作为降级名称。获取失败或数据无效时保留四站内置列表并显示同步失败状态。
+- 生产数据当前为 6 个有效站点：Mandow、PMAI、2027、Paddi、TalentSift、HiPaddi。Chrome 1440×1200 与 390×1000 实测均显示 6 张卡片，移动端保持两列且卡片区域没有横向溢出。
+- 同步服务首次执行成功，并于 17:00 UTC 由 timer 自动完成第二次刷新；下一次已排到 18:00 UTC。公开 JSON 返回 200，CSP 已允许同源 fetch；回滚备份位于 `/data/paddi/backups/log-connected-sites-hourly-20260804T165514Z`。

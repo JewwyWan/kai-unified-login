@@ -258,6 +258,8 @@
     .connected-link strong,
     .connected-link small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .connected-link small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .connected-status { margin: 10px 0 0; color: var(--muted); font-size: 11px; }
+    .connected-empty { grid-column: 1 / -1; margin: 0; padding: 16px; color: var(--muted); text-align: center; background: #fff; border: 1px dashed var(--line); border-radius: 12px; }
 
     .route-card small {
       display: block;
@@ -786,12 +788,13 @@
             <h2 id="connected-title">已接入 KAI 统一登录</h2>
             <a href="https://id.kai.com/kai-enroll/manage">站长管理后台 →</a>
           </div>
-          <div class="connected-links">
+          <div class="connected-links" id="connected-sites">
             <a class="connected-link" href="https://pmai.kai.com/"><strong>PMAI</strong><small>pmai.kai.com</small></a>
             <a class="connected-link" href="https://paddi.kai.com/"><strong>Paddi</strong><small>paddi.kai.com</small></a>
             <a class="connected-link" href="https://2027.kai.com/"><strong>2027</strong><small>2027.kai.com</small></a>
             <a class="connected-link" href="https://talentsift.kai.com/"><strong>TalentSift</strong><small>talentsift.kai.com</small></a>
           </div>
+          <p class="connected-status" id="connected-sites-status" aria-live="polite">每小时从 KAI 接入记录自动同步</p>
         </section>
       </div>
     </section>
@@ -1031,6 +1034,74 @@
     const statusApiBase = 'https://id.kai.com/kai-enroll/bootstrap/requests';
     const kitUrl = 'https://id.kai.com/kai-enroll/downloads/kai-login-kit-v1.3.6.tar.gz';
     const kitSha256 = '9576942bb707ff682966f4b35c2e2258df7df093404ee282ed5d40218fa819ca';
+    const connectedSiteNames = Object.freeze({
+      '2027.kai.com': '2027',
+      'hipaddi.kai.com': 'HiPaddi',
+      'mandow.kai.com': 'Mandow',
+      'paddi.kai.com': 'Paddi',
+      'pmai.kai.com': 'PMAI',
+      'talentsift.kai.com': 'TalentSift'
+    });
+
+    function connectedSiteName(hostname) {
+      if (connectedSiteNames[hostname]) return connectedSiteNames[hostname];
+      const label = hostname.slice(0, -'.kai.com'.length).split('.')[0] || hostname;
+      return label.charAt(0).toUpperCase() + label.slice(1);
+    }
+
+    function normalizeConnectedSites(value) {
+      if (!value || !Array.isArray(value.sites)) throw new Error('站点列表格式无效');
+      return value.sites.slice(0, 100).map(site => {
+        const parsed = new URL(String(site?.origin || ''));
+        if (
+          parsed.protocol !== 'https:'
+          || !parsed.hostname.endsWith('.kai.com')
+          || parsed.username
+          || parsed.password
+          || parsed.port
+          || parsed.pathname !== '/'
+          || parsed.search
+          || parsed.hash
+        ) throw new Error('站点地址无效');
+        return { origin: parsed.origin, hostname: parsed.hostname };
+      });
+    }
+
+    async function loadConnectedSites() {
+      const list = document.getElementById('connected-sites');
+      const status = document.getElementById('connected-sites-status');
+      try {
+        const hour = Math.floor(Date.now() / 3_600_000);
+        const response = await fetch(`/connected-sites.json?h=${hour}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const value = await response.json();
+        const sites = normalizeConnectedSites(value);
+        list.replaceChildren(...sites.map(site => {
+          const link = document.createElement('a');
+          link.className = 'connected-link';
+          link.href = `${site.origin}/`;
+          const name = document.createElement('strong');
+          name.textContent = connectedSiteName(site.hostname);
+          const host = document.createElement('small');
+          host.textContent = site.hostname;
+          link.append(name, host);
+          return link;
+        }));
+        if (!sites.length) {
+          const empty = document.createElement('p');
+          empty.className = 'connected-empty';
+          empty.textContent = '当前暂无公开的已接入站点';
+          list.append(empty);
+        }
+        const generatedAt = new Date(value.generatedAt);
+        const updated = Number.isNaN(generatedAt.getTime())
+          ? ''
+          : ` · 更新于 ${generatedAt.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}`;
+        status.textContent = `${sites.length} 个站点 · 每小时自动同步${updated}`;
+      } catch {
+        status.textContent = '自动同步暂不可用，当前显示最近一次内置列表';
+      }
+    }
     const installKitCommand = `sudo bash -lc 'set -euo pipefail; archive=$(mktemp); trap "rm -f -- $archive" EXIT; curl --fail --silent --show-error --location ${kitUrl} -o "$archive"; echo "${kitSha256}  $archive" | sha256sum -c -; install -d -m 0755 /opt/kai-login-kit; tar -xzf "$archive" --strip-components=1 -C /opt/kai-login-kit; chmod 0755 /opt/kai-login-kit/bin/kai-site /opt/kai-login-kit/bin/kai-enroll'`;
 
     function value(id) {
@@ -1490,6 +1561,7 @@ KAI Discovery：${discoveryUrl}
       .forEach(id => document.getElementById(id).addEventListener('input', updateNewApi));
 
     document.getElementById('copyright-year').textContent = new Date().getFullYear();
+    loadConnectedSites();
     updateHand();
     updateNewApi();
 
