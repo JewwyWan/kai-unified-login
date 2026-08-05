@@ -71,7 +71,7 @@ sudo /opt/kai-login-kit/bin/kai-enroll complete native REQUEST_ID
 - Secret、密码、TOTP 动态码、恢复码、Passkey、Cookie 和完整 Token 不进入网页、聊天、Git 或公开日志。
 - 普通用户登录不得强制配置 TOTP、恢复码、Authenticator App 或 Passkey；新用户注册只强制邮箱和符合策略的密码，邮箱作为新账号标识，Passkey 登记始终可跳过。
 - 历史 Passkey-only 用户不会被阻断登录或被写入未知密码；应在仍可使用 Passkey 时，从 KAI Account 的“Signing in”页面自愿设置自己的密码，再把密码作为异机备用路径。
-- 所有业务 Client 默认继承 Realm 全局双路径，无需额外开通密码登录。SMTP 上线前，注册邮箱只是未验证的登录标识，不能作为账号所有权证明。
+- 所有业务 Client 默认继承 Realm 全局双路径，无需额外开通密码登录。SMTP、强制邮箱验证与邮件找回密码已在 Realm 全局启用；业务站不得另存 KAI 密码或自行实现一套重置流程。
 - 每站独立 Client、精确回调地址和 Host-only Cookie。
 - 默认关闭 implicit、direct grant、service account、device grant 和 CIBA。
 - 新用户始终是普通用户；`admin` 必须由管理员单独授予。

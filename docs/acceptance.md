@@ -124,3 +124,12 @@
 - 真实公网验收：首页、模型广场、控制台、旧登录页、旧注册页和健康检查均返回 200 且无身份中心跳转；`/api/me` 返回 401。
 - 基线包含公开首页/模型页、应由接入任务保护的控制台和全部原始登录/注册入口，不含 KAI 网关、OIDC Client、真实账号或用户数据。
 - 响应使用 `no-store`、`noindex`、CSP、DENY framing 等基线安全头；Nginx 配置测试通过。回滚点：`/data/paddi/backups/onboard-lab-vhost-20260805T030752Z`。
+
+## 2026-08-05 Realm 邮箱验证与找回密码
+
+- Keycloak 版本：26.3.1；Realm：`kai`。
+- Zoho SMTP 已通过 `smtp.zoho.com:587` STARTTLS 认证和测试投递；生产 Realm 中 `smtpServer` 已回读确认，凭据未写入 Git。
+- `verifyEmail=true`、`resetPasswordAllowed=true`、`VERIFY_EMAIL enabled=true`。
+- 注册页保留邮箱与密码字段，不再要求单独用户名；登录页同时保留 Passkey、密码、注册和忘记密码入口。
+- Reset Credentials 中的 `Reset - Conditional OTP` 已设为 `DISABLED`，找回密码不会要求安装或重配 Authenticator App。
+- Founder 账号已有邮箱且为已验证状态；启用前备份：`/data/paddi/backups/keycloak-email-verification-20260805T045607Z`。

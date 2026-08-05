@@ -64,7 +64,7 @@ backchannel logout:  https://talentsift.kai.com/auth/backchannel-logout
 2. 创建使用独立强密码的实名管理员；管理员可在确认密码登录可用后自愿登记 Passkey。
 3. 验证新管理员可登录后，删除/禁用临时 bootstrap 管理员。
 4. 普通用户通过公开注册创建账号时必须填写邮箱和符合策略的密码，邮箱作为新账号标识且不再强制另填用户名；Passkey 登记可选，不得默认分配 TOTP、恢复码或 Passkey required action。管理员预创建的账号如分配了临时密码，还需先完成密码更新。
-5. SMTP 配置完成前，不开放无人值守的账号恢复。
+5. SMTP 必须先通过认证与投递测试，再启用邮箱验证和无人值守的账号恢复；SMTP 凭据只能保存在生产 Secret 中，不得进入 Realm 模板或 Git。
 
 ### Realm 全局双路径认证与可选 Passkey
 
@@ -99,9 +99,11 @@ Keycloak 26.3.1 必须以 `KC_FEATURES=passkeys:v1` 启动，并在 Realm 设置
 
 ## 恢复边界
 
-当前保持 `resetPasswordAllowed=false`，SMTP 后置，不开放邮箱自助找回。Passkey 不在当前设备时，任一业务 Client 都可直接使用邮箱/用户名 + 密码；密码不可用但账号仍有可用 Passkey 时可用 Passkey 登录。两者都不可用时，由管理员人工核验身份，撤销旧凭据和全部业务会话，再设置新密码；Passkey 仍由用户自行决定是否登记。不得把邮箱地址当 SMTP 密码，也不得通过业务站点收集 KAI 密码。
+当前保持 `resetPasswordAllowed=true` 与 `verifyEmail=true`。新用户提交邮箱和密码后必须点击 KAI Account 发出的验证链接，未验证账号不能完成登录；登录页提供“忘记密码”，由同一 SMTP 通道发送一次性重置链接。Passkey 不在当前设备时，任一业务 Client 都可直接使用邮箱/用户名 + 密码；密码不可用时可通过已验证邮箱重置。Passkey 仍由用户自行决定是否登记。不得把邮箱地址当 SMTP 密码，也不得通过业务站点收集 KAI 密码。
 
-SMTP 与邮箱验证启用前，注册邮箱只是未验证的登录标识，不能作为邮箱所有权证明。唯一邮箱可能被他人抢先注册；必须保留注册限速、管理员人工申诉与更正流程，不得仅凭来信地址重置或转移账号。
+生产 Realm 的 Reset Credentials 流程必须把 `Reset - Conditional OTP` 设为 `DISABLED`；密码找回只能更新密码，不得要求用户安装或重新配置 TOTP、Authenticator App 或恢复码。
+
+SMTP 与邮箱验证已启用；只有成功点击验证链接后，邮箱才可作为账号恢复通道。仍须保留注册限速、管理员人工申诉与更正流程，不得仅凭普通来信地址重置或转移账号。
 
 ## 备份
 

@@ -40,6 +40,8 @@ Realm 顶层字段必须为 JSON Boolean：
 - `registrationEmailAsUsername=true`
 - `loginWithEmailAllowed=true`
 - `duplicateEmailsAllowed=false`
+- `verifyEmail=true`
+- `resetPasswordAllowed=true`
 - `CONFIGURE_TOTP enabled=false/defaultAction=false`
 - `CONFIGURE_RECOVERY_AUTHN_CODES enabled=false/defaultAction=false`
 - `webauthn-register-passwordless enabled=true/defaultAction=false`
@@ -48,7 +50,9 @@ Realm 顶层字段必须为 JSON Boolean：
 将 `identity-platform/keycloak/user-profile/kai-user-profile.json` 更新到
 `/admin/realms/kai/users/profile`。邮箱是唯一必填资料，`firstName`、`lastName` 保持可选；更新后必须 GET 回读比较。
 
-SMTP 上线前邮箱未经验证，只能作为登录标识，不能作为所有权证明。
+SMTP 必须先完成认证与测试投递，再打开 `verifyEmail` 和 `resetPasswordAllowed`。新注册账号只有点击验证链接后才能完成登录；忘记密码使用同一通道发送一次性重置链接。SMTP 密码不得进入导出文件、日志或 Git。
+
+在 `Reset credentials` 流程中把 `Reset - Conditional OTP` 设为 `DISABLED`，避免密码找回后要求用户安装或重配 Authenticator App。
 
 ## Realm 全局双路径
 

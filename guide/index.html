@@ -1403,6 +1403,8 @@ Client ID：${data.client}
 5. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载。若 complete 失败，不切换业务流量、不重复 consume，只修复第一条明确错误并在请求有效期内重试。
 6. 执行 kai-site verify；确认网关容器内可达源站后，备份并仅切换该域名的网页流量到生成的 Nginx 配置，nginx -t 通过再热加载。
 
+邮箱能力继承规则：业务站不得自行保存 KAI 密码或另做本地重置；所有 Client 统一使用 id.kai.com 的邮箱验证、重发验证邮件和“忘记密码”邮件重置入口。浏览器验收必须确认这些入口可见且最终只回到安全的本站 return_to。
+
 最终自动验证（所有完成分支都必须执行）：sudo /opt/kai-login-kit/bin/kai-site verify ${shellArg(data.client)}；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名返回 200 且不跳 id.kai.com，PROTECTED 页面匿名访问才跳到 id.kai.com 并保留安全 return_to，桌面导航、移动菜单、旧登录页和旧注册页中的每一个 AUTH 入口都必须真实点击并到达 id.kai.com，不能返回 NOT_FOUND JSON，且不得把 /auth/login 改写为 /auth/login/；API 与 /api/me 未登录返回 401 而不是 302，静态资源不被错误拦截；伪造 X-KAI-Roles 不能绕过；源站、网关和内部中继不对公网开放；相关服务重启后行为不变。分支 B 还必须在桌面和窄屏检查登录按钮没有破坏原布局、可用键盘聚焦且文案明确。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或直接访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名与密码输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 完成一次 PIN/生物识别后直接回跳原目标，不得再出现第二个 Passkey login 页面，并能正常退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回跳原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，Agent 不得把未人工完成的分支报告为通过。
 
 安全：不输出 Secret、密码、TOTP 动态码、恢复码、Passkey、私钥、Cookie、claim token、统计 token、完整 OIDC Token 或 enrollment-state；每站独立 Client 与 Host-only Cookie。最后只返回所选分支、实际改动、自动验证、proof 已清理、回滚方法、STATUS_URL、浏览器验收链接，以及是否存在 APP_AUTH_REMAINS。`;
@@ -1480,6 +1482,8 @@ KAI Discovery：${discoveryUrl}
 4. complete 成功后立刻删除临时 proof location，再次 nginx -t 并热加载；随后按分支一完成 New API 官方 OIDC 配置。失败时不得绕过官方机制、不得直接改数据库伪造 OIDC 支持。
 
 配置规则：完整保留受保护的 Root 恢复登录以及所有历史用户的本地 Username/Email + Password 登录和注册；开启并行的 OIDC 新用户注册，默认普通用户；不得改变额度、Token、分组或角色。优先使用 New API 现有 OIDC 按钮，并保持本地密码表单、原组件样式和移动端布局；不得为省事把公开首页改成自动登录。若真实版本不支持 OIDC，立即报告 UNSUPPORTED_OIDC，不修改源码或数据库模拟支持。若唯一阻碍是 Agent 没有可用的 New API 管理权限，只报告 NEWAPI_ADMIN_ACCESS_REQUIRED 和所需权限位置，不索取或回显凭据。
+
+邮箱能力继承规则：New API 的历史本地账号恢复保持原样；KAI Account 的邮箱验证、重发验证邮件和“忘记密码”统一由 id.kai.com 提供，业务站不得收集或重置 KAI 密码。浏览器验收必须确认 KAI 的这些入口可见并能安全回调本站。
 
 最终自动验证：OIDC 配置已保存；Authorization Code 流程的 issuer、client_id、redirect_uri 精确正确；逐条验证 ROUTE_MATRIX——PUBLIC 页面匿名 200 且不跳 id.kai.com，点击 AUTH 登录按钮或访问 PROTECTED 页面才进入 OIDC，API 与 /v1/* 未登录不发生浏览器 302，静态资源正常；重启后配置保留；原 API Token 仍可用；普通新用户不能成为 Root/admin。分支 B 还要在桌面和窄屏确认登录按钮保持原布局、键盘可达。所有现有和未来 Client 默认继承 Realm 全局 Passkey/密码双路径，无需额外开通。交互式浏览器验收只留给站长本人：从公开页面点击登录或访问受保护页面后，确认登录首页显式提供 Passkey 入口并同时保留邮箱/用户名与密码输入；再确认新用户注册必须填写邮箱和密码、邮箱作为新账号标识且不再强制另填用户名，并确认 Passkey 登记可以跳过；然后分别验证①已有 Passkey 完成一次 PIN/生物识别后直接回调原目标，不得再出现第二个 Passkey login 页面，并能正常退出；②在另一设备或无该 Passkey 的浏览器使用“邮箱或已有用户名 + 密码”直接登录、回调原目标并退出。两条路径成功后都不得出现 TOTP、恢复码、Authenticator App 或强制 Passkey 配置页面。两条路径缺一不可，且两条路径中的普通用户都不能成为 Root/admin；Agent 不得把未人工完成的分支报告为通过。
 

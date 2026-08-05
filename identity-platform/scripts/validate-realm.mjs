@@ -15,7 +15,18 @@ function same(actual, expected, message) {
 
 const placeholders = [...text.matchAll(/\$\{([^}]+)\}/g)].map(match => match[1]);
 if (templateMode) {
-  const allowed = new Set(['TALENTSIFT_CLIENT_SECRET', 'TALENTSIFT_ORIGIN']);
+  const allowed = new Set([
+    'TALENTSIFT_CLIENT_SECRET',
+    'TALENTSIFT_ORIGIN',
+    'SMTP_HOST',
+    'SMTP_PORT',
+    'SMTP_FROM',
+    'SMTP_FROM_DISPLAY_NAME',
+    'SMTP_USER',
+    'SMTP_PASSWORD',
+    'SMTP_STARTTLS',
+    'SMTP_SSL'
+  ]);
   assert(placeholders.every(name => allowed.has(name)), 'Realm 模板包含未知占位符');
 } else {
   assert(placeholders.length === 0, '渲染后的 Realm 文件仍包含占位符');
@@ -30,9 +41,26 @@ assert(realm.loginWithEmailAllowed === true, '必须允许使用邮箱或用户�
 assert(realm.registrationEmailAsUsername === true, '新用户必须使用邮箱和密码注册，不得再强制单独填写用户名');
 assert(realm.duplicateEmailsAllowed === false, '注册邮箱必须唯一');
 assert(realm.webAuthnPolicyPasswordlessPasskeysEnabled === true, '必须启用 Keycloak 26.3.1 官方 Passkey 登录页集成');
-assert(realm.resetPasswordAllowed === false, '不得开放邮箱密码重置');
-assert(realm.verifyEmail === false, 'SMTP 完成前不得强制邮箱验证');
+assert(realm.resetPasswordAllowed === true, 'SMTP 上线后必须开放邮箱密码重置');
+assert(realm.verifyEmail === true, 'SMTP 上线后必须强制邮箱验证');
 assert(realm.sslRequired === 'external', '外部访问必须使用 TLS');
+
+const smtp = realm.smtpServer || {};
+assert(smtp.auth === 'true', 'SMTP 必须要求认证');
+if (templateMode) {
+  for (const key of ['host', 'port', 'from', 'fromDisplayName', 'user', 'password']) {
+    const placeholder = key === 'fromDisplayName' ? 'SMTP_FROM_DISPLAY_NAME' : `SMTP_${key.toUpperCase()}`;
+    assert(smtp[key] === `\${${placeholder}}`, `SMTP 模板字段 ${key} 未使用受控占位符`);
+  }
+  assert(smtp.starttls === '${SMTP_STARTTLS}' && smtp.ssl === '${SMTP_SSL}', 'SMTP 加密开关必须使用受控占位符');
+} else {
+  assert(smtp.starttls === 'true' && smtp.ssl === 'false', 'SMTP 必须使用 587 STARTTLS，不能同时开启隐式 SSL');
+  assert(typeof smtp.host === 'string' && smtp.host.length > 0, 'SMTP host 不能为空');
+  assert(smtp.port === '587', 'SMTP 端口必须为 587');
+  assert(typeof smtp.from === 'string' && smtp.from.includes('@'), 'SMTP 发件地址无效');
+  assert(smtp.user === smtp.from, 'Zoho SMTP 用户名必须与发件地址一致');
+  assert(typeof smtp.password === 'string' && smtp.password.length >= 8, 'SMTP 凭据缺失');
+}
 
 const profileAttributes = new Map((profile.attributes || []).map(attribute => [attribute.name, attribute]));
 assert(profileAttributes.get('email')?.required?.roles?.includes('user'), 'User Profile 必须要求普通用户填写邮箱');
