@@ -117,3 +117,10 @@
 - 首页卡片由 JSON 安全创建 DOM，不使用远端 HTML；未知站点使用域名前缀作为降级名称。获取失败或数据无效时保留四站内置列表并显示同步失败状态。
 - 生产数据当前为 6 个有效站点：Mandow、PMAI、2027、Paddi、TalentSift、HiPaddi。Chrome 1440×1200 与 390×1000 实测均显示 6 张卡片，移动端保持两列且卡片区域没有横向溢出。
 - 同步服务首次执行成功，并于 17:00 UTC 由 timer 自动完成第二次刷新；下一次已排到 18:00 UTC。公开 JSON 返回 200，CSP 已允许同源 fetch；回滚备份位于 `/data/paddi/backups/log-connected-sites-hourly-20260804T165514Z`。
+
+## 2026-08-05 Onboard Lab 未接入基线
+
+- `onboard-lab.kai.com` 的 DNS 经 AWS 负载均衡到达当前服务器；在专属虚拟主机创建前曾命中默认规则并错误跳到 `id.kai.com/admin/`，现已用精确 `server_name` 隔离。
+- 真实公网验收：首页、模型广场、控制台、旧登录页、旧注册页和健康检查均返回 200 且无身份中心跳转；`/api/me` 返回 401。
+- 基线包含公开首页/模型页、应由接入任务保护的控制台和全部原始登录/注册入口，不含 KAI 网关、OIDC Client、真实账号或用户数据。
+- 响应使用 `no-store`、`noindex`、CSP、DENY framing 等基线安全头；Nginx 配置测试通过。回滚点：`/data/paddi/backups/onboard-lab-vhost-20260805T030752Z`。
